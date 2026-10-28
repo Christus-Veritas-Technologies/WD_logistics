@@ -1181,7 +1181,14 @@ model Notification {
   /** Who it was addressed to, so the UI needn't resolve the number. */
   recipientName  String?
   message        String
-  /** pending | sent | delivered | read | failed */
+  /**
+   * pending | sent | delivered | read | failed | in_app_only
+   *
+   * `in_app_only` means there was no WhatsApp number to send to and the
+   * notification went to the dashboard bell alone. It used to be recorded as
+   * `failed`, which read as a fault when nothing had gone wrong — the office
+   * simply has no admin number configured.
+   */
   status         String    @default("pending")
   sentAt         DateTime?
   /** Set from the agent's message_ack listener. */
