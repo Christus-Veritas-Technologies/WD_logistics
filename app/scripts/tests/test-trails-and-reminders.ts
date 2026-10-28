@@ -22,13 +22,14 @@ const RUN_ID = Date.now().toString(36);
 let passed = 0;
 const failures: string[] = [];
 
-function check(condition: unknown, message: string) {
+function check(condition: unknown, message: string, note = "") {
+  const suffix = note ? ` — ${note}` : "";
   if (condition) {
     passed++;
-    console.log(`  ✅ ${message}`);
+    console.log(`  ✅ ${message}${suffix}`);
   } else {
     failures.push(message);
-    console.log(`  ❌ ${message}`);
+    console.log(`  ❌ ${message}${suffix}`);
   }
 }
 
@@ -133,8 +134,25 @@ try {
     });
 
   check(forEntity(truck.id, "vehicleLicenseExpiration").length === 1, "custom 9-day reminder fired for the vehicle license");
-  check(forEntity(truck.id, "crossBorderPermitExpiration").length === 0, "9 days out with defaults did not fire for the permit");
+  // Changed 28 Oct, deliberately. This used to assert the permit stayed
+  // silent: 9 days out matches none of the default days (30, 14, 7, 3, 1), so
+  // the old rule said nothing. That was the fault the client reported — a
+  // document expiring inside its window with no reminder ever sent. It is
+  // caught up now, once, and then follows the schedule. See
+  // `isUnreportedExpiry` in lib/expiry-reminders.ts.
+  check(
+    forEntity(truck.id, "crossBorderPermitExpiration").length === 1,
+    "9 days out with defaults is caught up, because nobody had been told",
+  );
   check(forEntity(trailer.id, "licenseExpiration").length === 1, "trailer licenses are now covered (30-day default fired)");
+
+  const forTruckAfterFirstRun = await prisma.notification.count({
+    where: {
+      type: "document_expiry",
+      createdAt: { gte: startOfToday() },
+      metadata: { path: ["entityId"], equals: truck.id },
+    },
+  });
 
   await runExpiryCron(
     new Request("http://localhost/api/cron/document-expiry-reminders", {
@@ -148,7 +166,14 @@ try {
       metadata: { path: ["entityId"], equals: truck.id },
     },
   });
-  check(afterRerun === 1, "re-running the same day doesn't send a duplicate");
+  // Counted against the first run rather than against a hardcoded 1: how many
+  // of a truck's documents are due today is the other assertions' business,
+  // and what matters here is that a second run adds none of them again.
+  check(
+    afterRerun === forTruckAfterFirstRun,
+    "re-running the same day doesn't send a duplicate",
+    `${forTruckAfterFirstRun} then ${afterRerun}`,
+  );
 
   const unauthorized = await runExpiryCron(new Request("http://localhost/api/cron/document-expiry-reminders") as never);
   check(unauthorized.status === 401, "cron job rejects calls without the secret");
