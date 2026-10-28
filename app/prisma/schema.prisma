@@ -447,6 +447,41 @@ model Driver {
 // single truck/trailer/driver. No row for a field means the cron job's default
 // schedule applies. entityId is polymorphic (no FK) — the owning entity's
 // delete action removes its rows.
+/// One day's run of one scheduled job.
+///
+/// The daily jobs — document expiry reminders, invoice reminders, the
+/// maintenance digest — were written to be called by an external scheduler,
+/// and on this deployment nothing ever called them: the services run on
+/// Coolify, nobody set a cron task up, and the result was that no document
+/// expiry reminder had ever been sent. The app now runs them itself from
+/// `src/instrumentation.ts`, and this table is how it knows what has already
+/// run today.
+///
+/// The unique index is the claim: a replica inserts the row for (job, day)
+/// and whichever one wins it does the work. The loser gets a unique-violation
+/// and stands down, so two containers cannot send the same reminder twice.
+///
+/// Not organisation-scoped: these jobs sweep every organisation in one pass,
+/// which is why the reset leaves this table alone — it is a record of what
+/// the server did, not of the business.
+model ScheduledJobRun {
+  id         String   @id @default(cuid())
+  /// "document-expiry" | "invoice-reminders" | "maintenance-digest"
+  job        String
+  /// The Harare calendar day this run belongs to, at midnight UTC.
+  ranOn      DateTime
+  startedAt  DateTime @default(now())
+  finishedAt DateTime?
+  /// Null until it finishes; false when it threw.
+  ok         Boolean?
+  /// One line of what happened, for the deploy log and the eye.
+  detail     String?
+
+  @@unique([job, ranOn])
+  @@index([job, startedAt])
+  @@map("scheduled_job_run")
+}
+
 model ExpiryReminder {
   id             String   @id @default(cuid())
   organizationId String
