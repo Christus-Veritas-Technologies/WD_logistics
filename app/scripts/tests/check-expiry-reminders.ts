@@ -28,6 +28,7 @@ import {
   reminderWindowDays,
   shouldSendExpiryReminder,
 } from "@/lib/expiry-reminders";
+import { harareDay } from "@/lib/jobs/scheduler";
 
 const RUN = Date.now().toString(36);
 let passed = 0;
@@ -189,6 +190,47 @@ try {
     `${third.notified} notified`,
   );
 
+  console.log("\n-- the scheduler's once-a-day claim --");
+  // The claim is tested on its own rather than by running the scheduler: a
+  // real pass would also fire invoice reminders and the maintenance digest
+  // against this database, marking real invoices as chased. The expiry job
+  // itself is covered above; what matters here is that a day can only be
+  // claimed once.
+  const today = harareDay();
+  const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+  const jobName = `check-claim-${RUN}`;
+
+  const firstClaim = await prisma.scheduledJobRun.create({
+    data: { job: jobName, ranOn: today, finishedAt: new Date(), ok: true, detail: "first" },
+    select: { id: true },
+  });
+  let secondClaimFailed = false;
+  try {
+    await prisma.scheduledJobRun.create({ data: { job: jobName, ranOn: today } });
+  } catch {
+    secondClaimFailed = true;
+  }
+  check(secondClaimFailed, "a second replica cannot claim a day another already has");
+
+  const otherDay = await prisma.scheduledJobRun.create({
+    data: { job: jobName, ranOn: yesterday },
+    select: { id: true },
+  });
+  check(Boolean(otherDay.id), "but yesterday is its own claim, so tomorrow runs again");
+
+  check(
+    harareDay(new Date("2026-10-28T00:30:00Z")).toISOString() ===
+      harareDay(new Date("2026-10-28T21:30:00Z")).toISOString(),
+    "the day is Harare's, so 02:30 and 23:30 local are the same working day",
+  );
+  check(
+    harareDay(new Date("2026-10-27T22:30:00Z")).toISOString() !==
+      harareDay(new Date("2026-10-27T21:30:00Z")).toISOString(),
+    "and it rolls over at local midnight, not UTC midnight",
+  );
+
+  await prisma.scheduledJobRun.deleteMany({ where: { job: jobName } });
+  void firstClaim;
   void soon;
   void quiet;
 } finally {

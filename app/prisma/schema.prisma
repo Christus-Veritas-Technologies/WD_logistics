@@ -468,7 +468,9 @@ model ScheduledJobRun {
   id         String   @id @default(cuid())
   /// "document-expiry" | "invoice-reminders" | "maintenance-digest"
   job        String
-  /// The Harare calendar day this run belongs to, at midnight UTC.
+  /// The Harare calendar day this run belongs to — a date-only marker at
+  /// midnight UTC, so the row reads as the day the business would call it
+  /// rather than as 22:00 the evening before.
   ranOn      DateTime
   startedAt  DateTime @default(now())
   finishedAt DateTime?

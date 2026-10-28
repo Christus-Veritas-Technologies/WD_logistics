@@ -21,6 +21,12 @@ import { sendInvoiceReminderEmail } from "@/lib/email";
 import { format } from "date-fns";
 
 const CRON_SECRET = process.env.CRON_SECRET;
+
+/** How many reminders one run may send. See the note on `take` below. */
+const BATCH_SIZE = (() => {
+  const configured = Number(process.env.INVOICE_REMINDER_BATCH);
+  return Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 15;
+})();
 const AGENT_URL = process.env.AGENT_URL || "http://localhost:3001";
 
 export async function GET(request: NextRequest) {
@@ -76,7 +82,16 @@ export async function GET(request: NextRequest) {
       orderBy: {
         dueDate: "asc",
       },
-      take: 50, // Process in batches to avoid timeout
+      // Oldest first, a batch at a time.
+      //
+      // Until 28 Oct nothing called this job at all, so every overdue invoice
+      // on the books is owed a first reminder. Now that the app runs it
+      // daily, an uncapped run would send the whole backlog to customers in
+      // one minute — months of chasers arriving together, including for
+      // invoices settled by hand in the meantime. A batch a day drains it
+      // within days instead, oldest debt first, and nothing is dropped.
+      // Raise INVOICE_REMINDER_BATCH to go faster.
+      take: BATCH_SIZE,
     });
 
     const results = {

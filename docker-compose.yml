@@ -123,6 +123,11 @@ services:
 
       # Misc feature flags
       CRON_SECRET: ${CRON_SECRET:-}
+      # The app's own daily job loop (src/instrumentation.ts) — expiry
+      # reminders, invoice reminders, the maintenance digest. Left empty it
+      # runs; "true" turns it off for this container.
+      DISABLE_SCHEDULER: ${DISABLE_SCHEDULER:-}
+      INVOICE_REMINDER_BATCH: ${INVOICE_REMINDER_BATCH:-}
       SHOW_EXPENSES: ${SHOW_EXPENSES:-false}
     volumes:
       # Persist this app's own WhatsApp session (Settings -> WhatsApp) so a
