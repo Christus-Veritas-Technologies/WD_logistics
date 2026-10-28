@@ -38,6 +38,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyByTierKey } from "@/lib/notifications";
 import {
   EXPIRY_FIELDS,
+  isUnreportedExpiry,
   shouldSendExpiryReminder,
   type ExpiryEntityType,
 } from "@/lib/expiry-reminders";
@@ -72,6 +73,12 @@ interface TrackedDocument {
 export interface ExpiryRunResult {
   checked: number;
   notified: number;
+  /**
+   * Of those, the ones sent because nobody had ever been told — an expiry
+   * that fell due while nothing was running the job. The first run after
+   * this fix is nearly all catch-up; later runs should read zero.
+   */
+  caughtUp: number;
   errors: string[];
 }
 
@@ -119,7 +126,7 @@ async function sendWhatsApp(organizationId: string, phoneNumber: string, message
 export async function runDocumentExpiryReminders(now: Date = new Date()): Promise<ExpiryRunResult> {
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-  const [trucks, trailers, drivers, reminderRows, sentToday] = await Promise.all([
+  const [trucks, trailers, drivers, reminderRows, sentToday, recentReminders] = await Promise.all([
     prisma.truck.findMany({
       where: {
         status: { not: "decommissioned" },
@@ -145,6 +152,18 @@ export async function runDocumentExpiryReminders(now: Date = new Date()): Promis
       where: { type: "document_expiry", createdAt: { gte: todayStart } },
       select: { metadata: true },
     }),
+    // Every reminder of the last year, newest first, so each document can be
+    // asked when it was last mentioned. That is what distinguishes "already
+    // handled, wait for the next scheduled day" from "nobody has ever been
+    // told about this one".
+    prisma.notification.findMany({
+      where: {
+        type: "document_expiry",
+        createdAt: { gte: new Date(todayStart.getTime() - 366 * 24 * 60 * 60 * 1000) },
+      },
+      select: { metadata: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
 
   const configuredDays = new Map<string, number[]>();
@@ -162,6 +181,20 @@ export async function runDocumentExpiryReminders(now: Date = new Date()): Promis
     }),
   );
 
+  // When each document was last reminded about, in days. Newest row wins
+  // because the query is ordered.
+  const lastRemindedDaysAgo = new Map<string, number>();
+  for (const row of recentReminders) {
+    const m = row.metadata as { entityId?: string; documentType?: string } | null;
+    if (!m?.entityId || !m?.documentType) continue;
+    const key = `${m.entityId}:${m.documentType}`;
+    if (lastRemindedDaysAgo.has(key)) continue;
+    lastRemindedDaysAgo.set(
+      key,
+      Math.floor((todayStart.getTime() - row.createdAt.getTime()) / (1000 * 60 * 60 * 24)),
+    );
+  }
+
   const documents: TrackedDocument[] = [
     ...trucks.flatMap((truck) => collectDocuments("truck", truck, truck.registrationNo, null)),
     ...trailers.flatMap((trailer) =>
@@ -177,12 +210,29 @@ export async function runDocumentExpiryReminders(now: Date = new Date()): Promis
     ),
   ];
 
-  const results: ExpiryRunResult = { checked: documents.length, notified: 0, errors: [] };
+  const results: ExpiryRunResult = {
+    checked: documents.length,
+    notified: 0,
+    caughtUp: 0,
+    errors: [],
+  };
 
   for (const doc of documents) {
     const days = daysUntil(doc.expiryDate, todayStart);
     const custom = configuredDays.get(`${doc.entityType}:${doc.entityId}:${doc.field}`) ?? [];
-    if (!shouldSendExpiryReminder(days, custom)) continue;
+
+    // Either today is one of this document's scheduled days, or it is
+    // outstanding and nobody has ever been told — the state every expired
+    // document in the fleet was in while nothing ran this job.
+    const onSchedule = shouldSendExpiryReminder(days, custom);
+    const neverReported =
+      !onSchedule &&
+      isUnreportedExpiry(
+        days,
+        custom,
+        lastRemindedDaysAgo.get(`${doc.entityId}:${doc.field}`) ?? null,
+      );
+    if (!onSchedule && !neverReported) continue;
 
     const key = `${doc.entityId}:${doc.field}:${days}`;
     if (alreadySentToday.has(key)) continue;
@@ -192,6 +242,13 @@ export async function runDocumentExpiryReminders(now: Date = new Date()): Promis
     alreadySentToday.add(key);
 
     const isOverdue = days < 0;
+    // Said out loud on a catch-up, because the honest answer to "why am I
+    // only hearing about this now?" is that nothing was sending these.
+    const lateNote = neverReported
+      ? isOverdue
+        ? "\n\n_This document had lapsed without a reminder going out. You are being told now._"
+        : "\n\n_No reminder had gone out for this one yet._"
+      : "";
     const headline = isOverdue
       ? `*${doc.documentLabel} EXPIRED* (${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} ago)`
       : days === 0
@@ -203,7 +260,7 @@ export async function runDocumentExpiryReminders(now: Date = new Date()): Promis
 ${ENTITY_LABELS[doc.entityType]}: *${doc.entityLabel}*
 📅 Expiry date: ${format(doc.expiryDate, "PPP")}
 
-${isOverdue ? "Please renew this as soon as possible." : "Please arrange renewal ahead of the expiry date."}`;
+${isOverdue ? "Please renew this as soon as possible." : "Please arrange renewal ahead of the expiry date."}${lateNote}`;
 
     // The bell, web push and the office's email copy — through the same
     // function every other notification in the app goes through, so the
@@ -229,6 +286,7 @@ ${isOverdue ? "Please renew this as soon as possible." : "Please arrange renewal
         entityLabel: doc.entityLabel,
         documentType: doc.field,
         daysUntil: days,
+        caughtUp: neverReported,
       },
     });
 
@@ -268,6 +326,7 @@ ${isOverdue ? "Please renew this as soon as possible." : "Please arrange renewal
           entityLabel: doc.entityLabel,
           documentType: doc.field,
           daysUntil: days,
+          caughtUp: neverReported,
         },
       },
     });
@@ -276,6 +335,7 @@ ${isOverdue ? "Please renew this as soon as possible." : "Please arrange renewal
     // WhatsApp when there is a number for it. It used to count only WhatsApp,
     // so a run that notified every admin in the building reported zero.
     results.notified++;
+    if (neverReported) results.caughtUp++;
   }
 
   return results;
