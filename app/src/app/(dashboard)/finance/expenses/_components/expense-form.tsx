@@ -363,7 +363,8 @@ export function ExpenseForm({ initialSelected, accounts = [], expense, prefilled
                                 <FormControl>
                                     <Input
                                         type="number"
-                                        step="0.01"
+                                        inputMode="decimal"
+                                        step="any"
                                         min="0"
                                         placeholder="e.g. 420"
                                         {...field}
