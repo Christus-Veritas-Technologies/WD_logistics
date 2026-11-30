@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { formatQuantity } from "@/lib/inventory";
 import { NoAccess } from "@/components/layout/no-access";
 import { pageAccess } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -179,7 +180,7 @@ export default async function InventoryItemDetailPage({ params, searchParams }: 
                         <div className="flex items-center justify-between">
                             <span className="text-muted-foreground">Quantity in Stock</span>
                             <span className="font-medium">
-                                {item.quantity} {item.unit || ""}
+                                {formatQuantity(item.quantity)} {item.unit || ""}
                             </span>
                         </div>
                         <Separator />
@@ -294,7 +295,7 @@ export default async function InventoryItemDetailPage({ params, searchParams }: 
                                                 {allocation.allocatedBy.firstName} {allocation.allocatedBy.lastName}
                                             </TableCell>
                                             <TableCell className="text-right font-medium">
-                                                {allocation.quantity} {item.unit || ""}
+                                                {formatQuantity(allocation.quantity)} {item.unit || ""}
                                             </TableCell>
                                             <TableCell className="text-muted-foreground">
                                                 {allocation.reason || "-"}

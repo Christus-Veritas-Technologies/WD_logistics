@@ -40,8 +40,9 @@ const inventoryItemSchema = z.object({
     sku: z.string().optional(),
     category: z.string().optional(),
     unit: z.string().optional(),
-    quantity: z.coerce.number().int("Must be a whole number").min(0, "Cannot be negative"),
-    minQuantity: z.coerce.number().int("Must be a whole number").min(0, "Cannot be negative"),
+    // Decimals allowed: 0.5 litre of brake fluid is a stock level.
+    quantity: z.coerce.number().min(0, "Cannot be negative"),
+    minQuantity: z.coerce.number().min(0, "Cannot be negative"),
     unitCost: z.coerce.number().min(0, "Cannot be negative").optional(),
     location: z.string().optional(),
     supplier: z.string().optional(),
@@ -268,7 +269,7 @@ export function InventoryForm({
                             <FormItem>
                                 <FormLabel>Quantity in Stock</FormLabel>
                                 <FormControl>
-                                    <Input type="number" min="0" step="1" {...field} />
+                                    <Input type="number" inputMode="decimal" min="0" step="any" {...field} />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>
@@ -281,7 +282,7 @@ export function InventoryForm({
                             <FormItem>
                                 <FormLabel>Low Stock Threshold</FormLabel>
                                 <FormControl>
-                                    <Input type="number" min="0" step="1" {...field} />
+                                    <Input type="number" inputMode="decimal" min="0" step="any" {...field} />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>

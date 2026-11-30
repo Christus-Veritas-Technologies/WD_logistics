@@ -22,7 +22,7 @@ import {
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { usePagination } from "@/hooks/use-pagination";
 import { ArrowDownLeft, ArrowUpRight, Search, SlidersHorizontal } from "lucide-react";
-import { STOCK_MOVEMENT_LABELS, type StockMovementType } from "@/lib/inventory";
+import { STOCK_MOVEMENT_LABELS, formatQuantity, type StockMovementType } from "@/lib/inventory";
 import { cn, formatCurrency } from "@/lib/utils";
 
 export interface StockMovementRow {
@@ -158,7 +158,7 @@ export function StockMovementsTable({ movements, showItem = false, showValue = f
                                                     {STOCK_MOVEMENT_LABELS[type]}
                                                 </span>
                                                 <span className="font-semibold">
-                                                    {sign}{m.quantity} {unit}
+                                                    {sign}{formatQuantity(m.quantity)} {unit}
                                                 </span>
                                             </div>
                                         </TableCell>
@@ -183,7 +183,7 @@ export function StockMovementsTable({ movements, showItem = false, showValue = f
                                             );
                                         })()}
                                         <TableCell className="text-right whitespace-nowrap text-muted-foreground">
-                                            {m.quantityBefore} → <span className="font-medium text-foreground">{m.quantityAfter}</span>
+                                            {formatQuantity(m.quantityBefore)} → <span className="font-medium text-foreground">{formatQuantity(m.quantityAfter)}</span>
                                         </TableCell>
                                         <TableCell>{m.destination || <span className="text-muted-foreground">—</span>}</TableCell>
                                         <TableCell className="text-sm">{m.reason || <span className="text-muted-foreground">—</span>}</TableCell>

@@ -924,7 +924,7 @@ export const ledgerOperations: Operation[] = [
     schema: z.object({
       item: z.string().describe("Part name or SKU"),
       truck: z.string().describe("Registration of the truck it went on"),
-      quantity: z.number().int().positive(),
+      quantity: z.number().positive().describe("How much — decimals allowed, e.g. 0.5 litre"),
       reason: z.string().optional().describe("What it was needed for"),
       fittedBy: z
         .string()

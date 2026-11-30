@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { formatQuantity } from "@/lib/inventory";
 import Link from "next/link";
 import { pageAccess } from "@/lib/session";
 import { NoAccess } from "@/components/layout/no-access";
@@ -227,7 +228,7 @@ export default async function EmployeeDetailPage({ params, searchParams }: Emplo
                                                 {allocation.inventoryItem.name}
                                             </Link>
                                             <p className="text-sm text-muted-foreground">
-                                                {allocation.quantity} {allocation.inventoryItem.unit ?? "units"}
+                                                {formatQuantity(allocation.quantity)} {allocation.inventoryItem.unit ?? "units"}
                                                 {" to "}
                                                 <Link
                                                     href={`/fleet/trucks/${allocation.truck.id}`}

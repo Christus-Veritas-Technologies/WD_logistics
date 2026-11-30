@@ -9,7 +9,10 @@ import { sendPushToUsers } from "@/lib/push";
 import { getTierConfig } from "@/lib/notification-tiers";
 import {
   InsufficientStockError,
+  formatQuantity,
+  isValidQuantity,
   postStockExpense,
+  roundQuantity,
   type StockDestination,
   type StockMovementType,
 } from "@/lib/inventory";
@@ -84,7 +87,7 @@ async function maybeSendLowStockAlert(
 
   await sendPushToUsers(recipients.map((r) => r.userId), {
     title: "Low Stock Alert",
-    body: `${item.name} is down to ${item.quantity} (min: ${item.minQuantity})`,
+    body: `${item.name} is down to ${formatQuantity(item.quantity)} (min: ${formatQuantity(item.minQuantity)})`,
     url: `/inventory/${item.id}`,
     tag: `low-stock-${item.id}`,
   }).catch((err) => console.error("Failed to send low stock alert:", err));
@@ -158,16 +161,33 @@ async function decrementStock(
   const item = await tx.inventoryItem.findFirst({ where: { id: inventoryItemId, organizationId } });
   if (!item) throw new Error("Item not found");
 
+  // A hair of tolerance, so taking out exactly what the shelf shows is never
+  // refused because the stored double is a rounding error short of it.
   const result = await tx.inventoryItem.updateMany({
-    where: { id: inventoryItemId, organizationId, quantity: { gte: quantity } },
+    where: { id: inventoryItemId, organizationId, quantity: { gte: quantity - 1e-9 } },
     data: { quantity: { decrement: quantity } },
   });
   if (result.count === 0) {
     throw new InsufficientStockError(item.name, item.quantity, quantity, item.unit);
   }
 
+  const updated = await settleQuantity(tx, inventoryItemId);
+  return { before: roundQuantity(updated.quantity + quantity), updated };
+}
+
+/**
+ * Re-reads an item after an increment or decrement and snaps its quantity to
+ * the stored precision. The row is locked by the update that came before it in
+ * the same transaction, so nobody else's change can land in between.
+ */
+async function settleQuantity(tx: Prisma.TransactionClient, inventoryItemId: string) {
   const updated = await tx.inventoryItem.findUniqueOrThrow({ where: { id: inventoryItemId } });
-  return { before: updated.quantity + quantity, updated };
+  const settled = Math.max(0, roundQuantity(updated.quantity));
+  if (settled === updated.quantity) return updated;
+  return tx.inventoryItem.update({
+    where: { id: inventoryItemId },
+    data: { quantity: settled },
+  });
 }
 
 function revalidateInventory(itemId?: string) {
@@ -175,12 +195,42 @@ function revalidateInventory(itemId?: string) {
   if (itemId) revalidatePath(`/inventory/${itemId}`);
 }
 
-function validQuantity(quantity: number) {
-  return Number.isInteger(quantity) && quantity > 0;
+/**
+ * A stock level as typed into the item form: zero or more, rounded to the
+ * stored precision. Null when it is not a usable number.
+ */
+function stockLevel(value: number | undefined): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return roundQuantity(value);
 }
 
-export async function createInventoryItem(data: InventoryItemInput) {
+/** Quantity and reorder level checked and rounded, or the reason they can't be. */
+function withStockLevels<T extends Partial<InventoryItemInput>>(
+  data: T,
+): { ok: true; data: T } | { ok: false; error: string } {
+  const quantity = stockLevel(data.quantity);
+  const minQuantity = stockLevel(data.minQuantity);
+  if (quantity === null) return { ok: false, error: "Quantity must be zero or more" };
+  if (minQuantity === null) return { ok: false, error: "Minimum quantity must be zero or more" };
+  return {
+    ok: true,
+    data: {
+      ...data,
+      ...(quantity !== undefined && { quantity }),
+      ...(minQuantity !== undefined && { minQuantity }),
+    },
+  };
+}
+
+const QUANTITY_ERROR = "Quantity must be greater than zero";
+
+export async function createInventoryItem(input: InventoryItemInput) {
   const session = await requireRole(["admin", "supervisor"]);
+
+  const levels = withStockLevels(input);
+  if (!levels.ok) return { success: false as const, error: levels.error };
+  const data = levels.data;
 
   try {
     if (!(await validCategoryId(session.organizationId, data.defaultExpenseCategoryId))) {
@@ -242,6 +292,10 @@ export async function updateInventoryItem(id: string, data: Partial<InventoryIte
 ) {
   const session = await requireAuth();
 
+  const levels = withStockLevels(data);
+  if (!levels.ok) return { success: false as const, error: levels.error };
+  data = levels.data;
+
   // Admins write directly; everyone else's change becomes a request an
   // admin accepts or refuses. Everything below runs either for an admin,
   // or while an approved request is being replayed.
@@ -287,7 +341,7 @@ export async function updateInventoryItem(id: string, data: Partial<InventoryIte
           organizationId: session.organizationId,
           inventoryItemId: id,
           type: "adjustment",
-          quantity: Math.abs(data.quantity - item.quantity),
+          quantity: roundQuantity(Math.abs(data.quantity - item.quantity)),
           quantityBefore: item.quantity,
           quantityAfter: updated.quantity,
           reason: "Quantity corrected via the edit form",
@@ -331,9 +385,10 @@ export async function takeOutStock(data: {
 
   const destination = data.destination.trim();
   const reason = data.reason.trim();
-  if (!validQuantity(data.quantity)) {
-    return { success: false as const, error: "Quantity must be a whole number greater than zero" };
+  if (!isValidQuantity(data.quantity)) {
+    return { success: false as const, error: QUANTITY_ERROR };
   }
+  data = { ...data, quantity: roundQuantity(data.quantity) };
   if (!destination) {
     return { success: false as const, error: "Say where the stock is going" };
   }
@@ -437,9 +492,10 @@ export async function addStock(data: {
 }) {
   const session = await requireRole(["admin", "supervisor"]);
 
-  if (!validQuantity(data.quantity)) {
-    return { success: false as const, error: "Quantity must be a whole number greater than zero" };
+  if (!isValidQuantity(data.quantity)) {
+    return { success: false as const, error: QUANTITY_ERROR };
   }
+  data = { ...data, quantity: roundQuantity(data.quantity) };
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
@@ -448,17 +504,18 @@ export async function addStock(data: {
       });
       if (!item) throw new Error("Item not found");
 
-      const result = await tx.inventoryItem.update({
+      await tx.inventoryItem.update({
         where: { id: item.id },
         data: { quantity: { increment: data.quantity } },
       });
+      const result = await settleQuantity(tx, item.id);
 
       await recordMovement(tx, {
         organizationId: session.organizationId,
         inventoryItemId: item.id,
         type: "in",
         quantity: data.quantity,
-        quantityBefore: result.quantity - data.quantity,
+        quantityBefore: roundQuantity(result.quantity - data.quantity),
         quantityAfter: result.quantity,
         destination: data.source?.trim() || undefined,
         reason: data.reason?.trim() || undefined,
@@ -533,9 +590,10 @@ export async function allocatePart(data: {
 }) {
   const session = await requireRole(["admin", "supervisor"]);
 
-  if (!validQuantity(data.quantity)) {
-    return { success: false as const, error: "Quantity must be a whole number greater than zero" };
+  if (!isValidQuantity(data.quantity)) {
+    return { success: false as const, error: QUANTITY_ERROR };
   }
+  data = { ...data, quantity: roundQuantity(data.quantity) };
 
   try {
     const [truck, employee] = await Promise.all([

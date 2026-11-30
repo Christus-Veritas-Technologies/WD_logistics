@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatQuantity } from "@/lib/inventory";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -222,7 +223,7 @@ export function InventoryTable({ items, role, canSeeValue, labels = [] }: Invent
                                                 )}
                                             </TableCell>
                                             <TableCell className="text-right">
-                                                {item.quantity} {item.unit || ""}
+                                                {formatQuantity(item.quantity)} {item.unit || ""}
                                             </TableCell>
                                             {canSeeValue && (
                                                 <TableCell className="text-right hidden lg:table-cell">
