@@ -11,6 +11,7 @@ import "server-only";
  */
 
 import { prisma } from "@/lib/prisma";
+import { roundQuantity } from "@/lib/inventory";
 import { earnedRevenueWhere } from "@/lib/metrics/revenue";
 import { outstandingByCustomer } from "@/lib/metrics/customer-balance";
 import { costKindLabel } from "@/lib/metrics/cost-kinds";
@@ -633,12 +634,18 @@ export async function fetchInventoryValuationData(
     rows: rows.sort((a, b) => b.value - a.value),
     movements: movementRows,
     movementTotals: {
-      in: movementRows
-        .filter((m) => m.type === "in")
-        .reduce((s, m) => s + m.quantity, 0),
-      out: movementRows
-        .filter((m) => m.type === "out")
-        .reduce((s, m) => s + m.quantity, 0),
+      // Rounded like the stock itself: quantities are decimals now, and a
+      // sum of 0.1s otherwise prints as 0.30000000000000004.
+      in: roundQuantity(
+        movementRows
+          .filter((m) => m.type === "in")
+          .reduce((s, m) => s + m.quantity, 0),
+      ),
+      out: roundQuantity(
+        movementRows
+          .filter((m) => m.type === "out")
+          .reduce((s, m) => s + m.quantity, 0),
+      ),
       inValue: round(
         movementRows
           .filter((m) => m.type === "in")
