@@ -683,7 +683,12 @@ export function drawSignature(ctx: DocContext, label = "Signature"): void {
  * Templates call this before drawing anything tall enough to be orphaned.
  */
 export function ensureSpace(ctx: DocContext, needed: number): void {
-  const limit = LAYOUT.pageHeight - LAYOUT.footerReserve;
+  // The page actually in use, not A4 portrait's 297 mm: on a landscape
+  // document (210 mm tall) the old constant put the limit below the bottom of
+  // the paper, so nothing ever moved to a new page — a section heading near
+  // the foot was left stranded with its table on the next page, or drawn
+  // straight through the footer.
+  const limit = ctx.doc.internal.pageSize.getHeight() - LAYOUT.footerReserve;
   if (ctx.y + needed > limit) {
     ctx.doc.addPage();
     ctx.y = 20;
