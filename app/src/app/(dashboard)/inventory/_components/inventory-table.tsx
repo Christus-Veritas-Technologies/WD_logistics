@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatQuantity } from "@/lib/inventory";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -39,6 +40,7 @@ import { Role } from "@/lib/types";
 import { deleteInventoryItem } from "../actions";
 import { toast } from "sonner";
 import { StockMovementDialog, type StockDialogMode } from "./stock-movement-dialog";
+import { ExportStockListButton } from "./export-stock-list-button";
 
 interface InventoryItem {
     id: string;
@@ -151,6 +153,9 @@ export function InventoryTable({ items, role, canSeeValue, labels = [] }: Invent
                             className="pl-9"
                         />
                     </div>
+                    {/* The category chosen below narrows the download too, so
+                        "print the oils" is one click and not a whole-list hunt. */}
+                    <ExportStockListButton labelId={labelFilter === ALL ? null : labelFilter} />
                 </div>
 
                 {labels.length > 0 && (
@@ -158,7 +163,7 @@ export function InventoryTable({ items, role, canSeeValue, labels = [] }: Invent
                         {[
                             { id: ALL, name: "All" },
                             ...labels,
-                            ...(unlabelled > 0 ? [{ id: UNLABELLED, name: "Unlabelled" }] : []),
+                            ...(unlabelled > 0 ? [{ id: UNLABELLED, name: "Uncategorised" }] : []),
                         ].map((option) => (
                             <Button
                                 key={option.id}
@@ -183,7 +188,7 @@ export function InventoryTable({ items, role, canSeeValue, labels = [] }: Invent
                             <TableRow>
                                 <TableHead>Name</TableHead>
                                 <TableHead className="hidden md:table-cell">SKU</TableHead>
-                                <TableHead className="hidden sm:table-cell">Label</TableHead>
+                                <TableHead className="hidden sm:table-cell">Category</TableHead>
                                 <TableHead className="text-right">Quantity</TableHead>
                                 {canSeeValue && (
                                     <TableHead className="text-right hidden lg:table-cell">Unit Cost</TableHead>
@@ -222,7 +227,7 @@ export function InventoryTable({ items, role, canSeeValue, labels = [] }: Invent
                                                 )}
                                             </TableCell>
                                             <TableCell className="text-right">
-                                                {item.quantity} {item.unit || ""}
+                                                {formatQuantity(item.quantity)} {item.unit || ""}
                                             </TableCell>
                                             {canSeeValue && (
                                                 <TableCell className="text-right hidden lg:table-cell">

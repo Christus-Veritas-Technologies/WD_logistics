@@ -31,6 +31,7 @@ import type {
   TripPnLData,
 } from "@/lib/reports/operations-fetchers";
 import { TRIP_STATUS_LABELS, type TripStatus } from "@/lib/types";
+import { formatQuantity } from "@/lib/inventory";
 
 /** "in_progress" is not a thing anyone should read on a printed page. */
 const statusLabel = (status: string) =>
@@ -392,8 +393,8 @@ export function generateInventoryValuationPDF(params: {
       name: row.belowMinimum ? `${row.name}  (low)` : row.name,
       sku: row.sku ?? "—",
       category: row.category ?? "—",
-      quantity: `${row.quantity}${row.unit ? ` ${row.unit}` : ""}`,
-      minQuantity: row.minQuantity,
+      quantity: `${formatQuantity(row.quantity)}${row.unit ? ` ${row.unit}` : ""}`,
+      minQuantity: formatQuantity(row.minQuantity),
       unitCost: maybeMoney(row.unitCost),
       value: money(row.value),
       location: row.location ?? "—",
@@ -420,7 +421,7 @@ export function generateInventoryValuationPDF(params: {
       date: shortDate(row.date),
       item: row.item,
       type: row.type,
-      quantity: row.quantity,
+      quantity: formatQuantity(row.quantity),
       value: maybeMoney(row.value),
       destination: row.destination ?? "—",
       reason: row.reason
@@ -433,7 +434,7 @@ export function generateInventoryValuationPDF(params: {
       foot: [
         "Total",
         "",
-        `in ${data.movementTotals.in} / out ${data.movementTotals.out}`,
+        `in ${formatQuantity(data.movementTotals.in)} / out ${formatQuantity(data.movementTotals.out)}`,
         "",
         `${money(data.movementTotals.inValue)} / ${money(data.movementTotals.outValue)}`,
         "",

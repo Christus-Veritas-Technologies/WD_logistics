@@ -89,6 +89,21 @@ function normaliseQuantity(quantity: number | null | undefined): number | null {
   return Math.round(quantity * 1000) / 1000;
 }
 
+/**
+ * The supplier only means something on a business expense, and "none chosen"
+ * has to reach the database as no supplier at all.
+ *
+ * The supplier picker is optional, and leaving it empty gave the action an
+ * empty string. That went straight into the foreign key, Postgres refused it,
+ * and the error was reported as "the selected supplier no longer exists" — so
+ * a business expense without a supplier could not be saved at all, and
+ * switching the toggle on looked like it broke the form.
+ */
+function withSupplier(data: ExpenseFormData): ExpenseFormData {
+  const supplierId = data.isBusinessExpense ? data.supplierId?.trim() || undefined : undefined;
+  return { ...data, supplierId };
+}
+
 /** A unit without a quantity says nothing, so it is dropped with it. */
 function normaliseUnit(
   unit: string | null | undefined,
@@ -106,6 +121,7 @@ export type ExpenseActionResponse = {
 
 export async function createExpense(data: ExpenseFormData): Promise<ExpenseActionResponse> {
   const user = await requireRole(["admin", "supervisor", "staff"]);
+  data = withSupplier(data);
 
   try {
     const category = await prisma.expenseCategory.findUnique({
@@ -240,6 +256,7 @@ export async function updateExpense(id: string, data: ExpenseFormData,
   reason?: string,
 ): Promise<ExpenseActionResponse> {
   const user = await requireAuth();
+  data = withSupplier(data);
 
   // Admins write directly; everyone else's change becomes a request an
   // admin accepts or refuses. Everything below runs either for an admin,
@@ -356,7 +373,7 @@ export async function updateExpense(id: string, data: ExpenseFormData,
           notes: data.notes,
           receiptUrl: data.receiptUrl,
           isBusinessExpense: data.isBusinessExpense || false,
-          supplierId: data.isBusinessExpense ? data.supplierId : null,
+          supplierId: data.supplierId ?? null,
           accountId: drawsOn(data.accountId, category),
         },
       });

@@ -259,7 +259,9 @@ export function TruckForm({ truck, reminders: initialReminders }: TruckFormProps
                             <FormItem>
                                 <FormLabel>Current Mileage (km)</FormLabel>
                                 <FormControl>
-                                    <Input type="number" {...field} />
+                                    {/* step="any": without it the browser only
+                                        accepts whole kilometres. */}
+                                    <Input type="number" inputMode="decimal" min="0" step="any" {...field} />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>

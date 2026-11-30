@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -173,23 +173,33 @@ export function ExpenseForm({ initialSelected, accounts = [], expense, prefilled
 
     // Watch for association changes to clear errors
     const truckIds = form.watch('truckIds');
+    const trailerIds = form.watch('trailerIds');
     const tripIds = form.watch('tripIds');
     const driverIds = form.watch('driverIds');
 
+    // Trailers count too: an expense linked to a trailer alone is linked, and
+    // the schema below has always accepted it, but the "Select at least one"
+    // warning stayed up beside it.
     const hasAssociation = isBusinessExpense || (truckIds && truckIds.length > 0) ||
+        (trailerIds && trailerIds.length > 0) ||
         (tripIds && tripIds.length > 0) ||
         (driverIds && driverIds.length > 0);
 
-    // Clear associations when switching to business expense
-    useEffect(() => {
-        if (isBusinessExpense) {
+    // What flipping the toggle does, done when it is flipped rather than in an
+    // effect. The effect also ran on mount, so it wiped the supplier a page
+    // had pre-filled before anyone had touched anything, and it forgot
+    // trailers, which stayed linked to an "overhead".
+    const setBusinessExpense = (on: boolean) => {
+        form.setValue('isBusinessExpense', on, { shouldValidate: form.formState.isSubmitted });
+        if (on) {
             form.setValue('truckIds', []);
+            form.setValue('trailerIds', []);
             form.setValue('tripIds', []);
             form.setValue('driverIds', []);
         } else {
             form.setValue('supplierId', '');
         }
-    }, [isBusinessExpense, form]);
+    };
 
     const onSubmit = async (values: z.infer<typeof expenseSchema>) => {
         setIsSubmitting(true);
@@ -353,7 +363,8 @@ export function ExpenseForm({ initialSelected, accounts = [], expense, prefilled
                                 <FormControl>
                                     <Input
                                         type="number"
-                                        step="0.01"
+                                        inputMode="decimal"
+                                        step="any"
                                         min="0"
                                         placeholder="e.g. 420"
                                         {...field}
@@ -417,7 +428,7 @@ export function ExpenseForm({ initialSelected, accounts = [], expense, prefilled
                                 <FormControl>
                                     <Switch
                                         checked={field.value}
-                                        onCheckedChange={field.onChange}
+                                        onCheckedChange={setBusinessExpense}
                                     />
                                 </FormControl>
                             </FormItem>

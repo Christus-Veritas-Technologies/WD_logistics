@@ -111,21 +111,22 @@ export function ManageLabelsDialog({ labels: initialLabels }: ManageLabelsDialog
             <DialogTrigger asChild>
                 <Button variant="outline">
                     <Tags className="mr-2 h-4 w-4" />
-                    Labels
+                    Categories
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>Stock labels</DialogTitle>
+                    <DialogTitle>Stock categories</DialogTitle>
                     <DialogDescription>
-                        How the shelves are organised. Renaming one renames it everywhere, and the
-                        order here is the order of the filters on the list.
+                        Your own groups for similar items — Brakes, Filters, Oils, Tyres. Renaming
+                        one renames it everywhere, and the order here is the order of the filters
+                        on the list.
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="flex gap-2">
                     <Input
-                        placeholder="New label, e.g. Brakes"
+                        placeholder="New category, e.g. Brakes"
                         value={newName}
                         onChange={(e) => setNewName(e.target.value)}
                         onKeyDown={(e) => {
@@ -144,7 +145,7 @@ export function ManageLabelsDialog({ labels: initialLabels }: ManageLabelsDialog
                 <div className="max-h-72 space-y-1 overflow-y-auto">
                     {labels.length === 0 ? (
                         <p className="py-6 text-center text-sm text-muted-foreground">
-                            No labels yet. Add one above and items can be filed under it.
+                            No categories yet. Add one above and items can be filed under it.
                         </p>
                     ) : (
                         labels.map((label, index) => (
@@ -244,7 +245,7 @@ export function ManageLabelsDialog({ labels: initialLabels }: ManageLabelsDialog
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                    Removing a label leaves its items in stock — they simply become unlabelled.
+                    Removing a category leaves its items in stock — they simply become uncategorised.
                 </p>
 
                 <DialogFooter>

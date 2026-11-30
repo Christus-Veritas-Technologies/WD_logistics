@@ -52,11 +52,13 @@ const tripSchema = z.object({
     destinationAddress: z.string().optional(),
     loadDescription: z.string().optional(),
     loadWeight: optionalNumericString(z.number()),
-    loadUnits: optionalNumericString(z.number().int()),
-    estimatedMileage: numericString(z.number().int().min(1, "Estimated mileage is required")),
-    actualMileage: optionalNumericString(z.number().int()),
-    startOdometer: optionalNumericString(z.number().int()),
-    endOdometer: optionalNumericString(z.number().int()),
+    // A count of pallets or crates, so whole. Everything measured below takes
+    // decimals: 412.5 km is a distance, and an odometer reads to a tenth.
+    loadUnits: optionalNumericString(z.number().int("Load units are a count — use a whole number").min(0)),
+    estimatedMileage: numericString(z.number().positive("Estimated mileage is required")),
+    actualMileage: optionalNumericString(z.number().min(0, "Cannot be negative")),
+    startOdometer: optionalNumericString(z.number().min(0, "Cannot be negative")),
+    endOdometer: optionalNumericString(z.number().min(0, "Cannot be negative")),
     revenue: numericString(z.number().min(0, "Revenue must be positive")),
     status: z.enum(["scheduled", "in_progress", "completed", "cancelled"]),
     scheduledDate: z.date({ error: "Scheduled date is required" }),
@@ -524,7 +526,9 @@ export function TripForm({ trip, selected, showFinancials = true }: TripFormProp
                                 <FormControl>
                                     <Input
                                         type="number"
-                                        step="0.1"
+                                        inputMode="decimal"
+                                        min="0"
+                                        step="any"
                                         placeholder="0"
                                         {...field}
                                         value={field.value ?? ""}
@@ -546,6 +550,8 @@ export function TripForm({ trip, selected, showFinancials = true }: TripFormProp
                                 <FormControl>
                                     <Input
                                         type="number"
+                                        min="0"
+                                        step="1"
                                         placeholder="0"
                                         {...field}
                                         value={field.value ?? ""}
@@ -569,7 +575,7 @@ export function TripForm({ trip, selected, showFinancials = true }: TripFormProp
                             <FormItem>
                                 <FormLabel>Estimated Mileage (km)</FormLabel>
                                 <FormControl>
-                                    <Input type="number" placeholder="0" {...field} />
+                                    <Input type="number" inputMode="decimal" min="0" step="any" placeholder="0" {...field} />
                                 </FormControl>
                                 <FormMessage />
                             </FormItem>
@@ -603,6 +609,9 @@ export function TripForm({ trip, selected, showFinancials = true }: TripFormProp
                                     <FormControl>
                                         <Input
                                             type="number"
+                                            inputMode="decimal"
+                                            min="0"
+                                            step="any"
                                             placeholder="0"
                                             {...field}
                                             value={field.value ?? ""}
@@ -624,6 +633,9 @@ export function TripForm({ trip, selected, showFinancials = true }: TripFormProp
                                     <FormControl>
                                         <Input
                                             type="number"
+                                            inputMode="decimal"
+                                            min="0"
+                                            step="any"
                                             placeholder="0"
                                             {...field}
                                             value={field.value ?? ""}
@@ -645,6 +657,9 @@ export function TripForm({ trip, selected, showFinancials = true }: TripFormProp
                                     <FormControl>
                                         <Input
                                             type="number"
+                                            inputMode="decimal"
+                                            min="0"
+                                            step="any"
                                             placeholder="0"
                                             {...field}
                                             value={field.value ?? ""}

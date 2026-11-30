@@ -261,7 +261,8 @@ export function ExpenseForm({ expense, initialSelected, defaultTripId, accounts 
                                         <FormControl>
                                             <Input
                                                 type="number"
-                                                step="0.01"
+                                                inputMode="decimal"
+                                                step="any"
                                                 min="0"
                                                 placeholder="e.g. 420"
                                                 {...field}

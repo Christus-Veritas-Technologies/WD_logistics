@@ -1083,3 +1083,45 @@ The assistant has never run against a live model or a paired number
 (`bun run check:capabilities` in `agent/` is written and unrun, and needs
 `@napi-rs/canvas`). Neither mail path has run against the real SMTP
 credentials.
+
+## Decimals, stock categories, the stock list PDF, the overhead toggle (2026-11-30)
+
+Asked for: decimals everywhere a measurement is typed, a PDF of the
+inventory, the business-expense toggle working, user-defined categories for
+stock. Eight commits, `b9e265b` … `4d19e04`. `tsc` at 0, `bun run check`
+green, each changed page loaded as admin and as supervisor.
+
+- **A business expense with no supplier could not be saved at all.** The
+  optional supplier picker sent `""`, which went into the foreign key and was
+  reported as "the selected supplier no longer exists". Blank is now no
+  supplier, on create and edit. The toggle also cleared trailers now, and the
+  supplier pre-filled from a supplier's page shows its name instead of
+  "Loading…" forever.
+- **Decimals.** Stock levels, movements, allocations, invoice-line quantity,
+  truck mileage and trip mileage/odometer were `INTEGER` columns
+  (migration `20261130120000_fractional_quantities`, lossless). Forms used
+  `.int()` or inputs with no `step`, which browsers treat as step 1. Measured
+  fields now use `step="any"`; money keeps `step="0.01"`; counts (year, load
+  units, days, page) stay whole. Stock is rounded to 3 places on every write
+  and settled after each increment/decrement, so 0.1 × 3 does not leave
+  float noise on the shelf. Display goes through `formatQuantity` in
+  `lib/inventory.ts`.
+- **Stock categories already existed as "Labels".** Renamed to Categories in
+  every user-facing string (model stays `InventoryLabel`), and
+  `prisma/backfill-inventory-categories.ts` files every item that only had the
+  old free-text category under a managed one — it runs on the next deploy.
+- **Stock List PDF** from the inventory page (`lib/documents/stock-list.ts`):
+  reorder list first, then one table per category; money columns only for
+  `canViewInventoryValue`, decided server-side.
+- **Kit bug:** `ensureSpace()` measured every page as A4 portrait, so the
+  eleven landscape documents never broke a page before a heading. Fixed in
+  the kit.
+
+Checked and working, no change needed: Credit Invoice toggle, the expense
+category Truck/Trip/Driver checkboxes, the Operations "business overhead"
+checkbox, WhatsApp contact on/off for linked contacts.
+
+**Open question for the client:** a WhatsApp contact saved before contacts
+had to be linked to a login cannot be switched *off* — `saveWhatsAppContact`
+refuses any edit to an unlinked contact. Turning access off only narrows it,
+but that is an access rule, so it was left for the client to rule on.

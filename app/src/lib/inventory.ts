@@ -8,9 +8,39 @@ export const STOCK_MOVEMENT_LABELS: Record<StockMovementType, string> = {
   adjustment: "Adjustment",
 };
 
+/**
+ * Stock is measured as well as counted — 0.5 litre of brake fluid, 12.5 kg of
+ * grease — so quantities are decimals. Three places is finer than anyone
+ * weighs or pours, and rounding to it on every write keeps floating point from
+ * leaving 0.30000000000000004 litres on the shelf after 0.1 is taken out three
+ * times.
+ */
+export const QUANTITY_DECIMALS = 3;
+
+export function roundQuantity(quantity: number): number {
+  const factor = 10 ** QUANTITY_DECIMALS;
+  const rounded = Math.round(quantity * factor) / factor;
+  // -0 reads as "-0" in some places; it means nothing.
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/** Something that can be moved in or out: a real number above zero. */
+export function isValidQuantity(quantity: unknown): quantity is number {
+  return typeof quantity === "number" && Number.isFinite(quantity) && roundQuantity(quantity) > 0;
+}
+
+/** 0.5, 12, 1,250.75 — no trailing zeros, no float noise. */
+export function formatQuantity(quantity: number): string {
+  return roundQuantity(quantity).toLocaleString("en-US", {
+    maximumFractionDigits: QUANTITY_DECIMALS,
+  });
+}
+
 export class InsufficientStockError extends Error {
   constructor(itemName: string, available: number, requested: number, unit: string | null) {
-    super(`Only ${available} ${unit || "units"} of ${itemName} in stock (requested ${requested})`);
+    super(
+      `Only ${formatQuantity(available)} ${unit || "units"} of ${itemName} in stock (requested ${formatQuantity(requested)})`,
+    );
     this.name = "InsufficientStockError";
   }
 }

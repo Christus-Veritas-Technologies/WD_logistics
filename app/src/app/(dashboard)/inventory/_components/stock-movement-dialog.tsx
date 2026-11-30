@@ -27,6 +27,7 @@ import { ArrowRight, Loader2, PackageMinus, PackagePlus } from "lucide-react";
 import { addStock, takeOutStock } from "../actions";
 import { toast } from "sonner";
 import { cn, formatCurrency } from "@/lib/utils";
+import { formatQuantity, isValidQuantity, roundQuantity } from "@/lib/inventory";
 
 export type StockDialogMode = "out" | "in";
 
@@ -103,13 +104,15 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
 
     const isOut = mode === "out";
     const unit = item.unit || "units";
-    const parsed = Number(quantity);
-    const isWholeNumber = Number.isInteger(parsed) && parsed > 0;
-    const resulting = isWholeNumber ? item.quantity + (isOut ? -parsed : parsed) : null;
-    const exceedsStock = isOut && isWholeNumber && parsed > item.quantity;
+    // Any amount above zero, decimals included: stock is poured and weighed as
+    // well as counted, and "0.5 litre" used to be refused as not a whole number.
+    const parsed = roundQuantity(Number(quantity));
+    const isValid = quantity.trim() !== "" && isValidQuantity(parsed);
+    const resulting = isValid ? roundQuantity(item.quantity + (isOut ? -parsed : parsed)) : null;
+    const exceedsStock = isOut && isValid && parsed > roundQuantity(item.quantity);
     // What this movement is worth, so "18 L out" also reads as "-$55.00".
     const movementValue =
-        showValue && item.unitCost != null && isWholeNumber ? item.unitCost * parsed : null;
+        showValue && item.unitCost != null && isValid ? item.unitCost * parsed : null;
 
     // A cost only lands somewhere when we know both which record the stock went
     // to and what kind of cost it is. The dialog says which of those is missing
@@ -122,12 +125,12 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
         e.preventDefault();
         setError(null);
 
-        if (!isWholeNumber) {
-            setError("Enter a whole number greater than zero");
+        if (!isValid) {
+            setError("Enter a quantity greater than zero");
             return;
         }
         if (exceedsStock) {
-            setError(`Only ${item.quantity} ${unit} in stock`);
+            setError(`Only ${formatQuantity(item.quantity)} ${unit} in stock`);
             return;
         }
         if (isOut && goingTo !== "other" && !goingToId) {
@@ -229,7 +232,7 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
                         <div className="text-center">
                             <div className="text-xs text-muted-foreground">In stock now</div>
                             <div className="text-lg font-semibold">
-                                {item.quantity} <span className="text-sm font-normal">{unit}</span>
+                                {formatQuantity(item.quantity)} <span className="text-sm font-normal">{unit}</span>
                             </div>
                         </div>
                         <ArrowRight className="h-4 w-4 text-muted-foreground" />
@@ -245,7 +248,7 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
                                           : "text-green-600"
                                 )}
                             >
-                                {resulting === null || exceedsStock ? "—" : resulting}{" "}
+                                {resulting === null || exceedsStock ? "—" : formatQuantity(resulting)}{" "}
                                 <span className="text-sm font-normal">{unit}</span>
                             </div>
                         </div>
@@ -274,8 +277,9 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
                         <Input
                             id="stock-quantity"
                             type="number"
-                            min={1}
-                            step={1}
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
                             max={isOut ? item.quantity : undefined}
                             value={quantity}
                             onChange={(e) => setQuantity(e.target.value)}

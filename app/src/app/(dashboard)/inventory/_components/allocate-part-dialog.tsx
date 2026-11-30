@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatQuantity } from "@/lib/inventory";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -36,7 +37,7 @@ import { formatCurrency } from "@/lib/utils";
 const allocateSchema = z.object({
     truckId: z.string().min(1, "Select a truck"),
     allocatedById: z.string().min(1, "Select who is allocating this"),
-    quantity: z.coerce.number().int("Must be a whole number").positive("Must be greater than 0"),
+    quantity: z.coerce.number().positive("Must be greater than 0"),
     expenseCategoryId: z.string().optional().nullable(),
     reason: z.string().optional(),
 });
@@ -98,7 +99,7 @@ export function AllocatePartDialog({
                 const truck = pickedTruck?.id === data.truckId ? pickedTruck : null;
                 const value = showValue && unitCost != null ? unitCost * data.quantity : null;
                 toast.success(
-                    `Allocated ${data.quantity} ${unit || "units"}${truck ? ` to ${truck.label}` : ""}` +
+                    `Allocated ${formatQuantity(data.quantity)} ${unit || "units"}${truck ? ` to ${truck.label}` : ""}` +
                         (value != null ? ` — ${formatCurrency(value)}` : "")
                 );
                 if (result.notPostedBecause) {
@@ -131,7 +132,7 @@ export function AllocatePartDialog({
                 <DialogHeader>
                     <DialogTitle>Allocate Part</DialogTitle>
                     <DialogDescription>
-                        Record this item being used on a truck. {availableQuantity} {unit || "units"} available.
+                        Record this item being used on a truck. {formatQuantity(availableQuantity)} {unit || "units"} available.
                     </DialogDescription>
                 </DialogHeader>
                 <Form {...form}>
@@ -181,7 +182,7 @@ export function AllocatePartDialog({
                                 <FormItem>
                                     <FormLabel>Quantity</FormLabel>
                                     <FormControl>
-                                        <Input type="number" min="1" step="1" max={availableQuantity} {...field} />
+                                        <Input type="number" inputMode="decimal" min="0" step="any" max={availableQuantity} {...field} />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>
