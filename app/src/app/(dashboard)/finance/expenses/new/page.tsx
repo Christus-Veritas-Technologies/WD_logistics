@@ -5,6 +5,7 @@ import { pageAccess } from "@/lib/session";
 import { canViewExpensesPage } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { listAccountOptions } from "@/lib/accounts-server";
+import prisma from "@/lib/prisma";
 
 interface NewExpensePageProps {
     searchParams: Promise<{
@@ -42,6 +43,38 @@ export default async function NewExpensePage({ searchParams }: NewExpensePagePro
     // moving no balance.
     const accounts = await listAccountOptions(user.organizationId);
 
+    // The names of whatever the link pre-filled. A picker given only an id
+    // shows "Loading…" until someone opens it, so "Add expense" from a
+    // supplier's page arrived with a supplier field that never said which
+    // supplier it was.
+    const orgId = user.organizationId;
+    const [supplier, truck, driver, trip] = await Promise.all([
+        prefilledSupplierId
+            ? prisma.supplier.findFirst({
+                  where: { id: prefilledSupplierId, organizationId: orgId },
+                  select: { id: true, name: true, contactPerson: true },
+              })
+            : null,
+        prefilledTruckId
+            ? prisma.truck.findFirst({
+                  where: { id: prefilledTruckId, organizationId: orgId },
+                  select: { id: true, registrationNo: true },
+              })
+            : null,
+        prefilledDriverId
+            ? prisma.driver.findFirst({
+                  where: { id: prefilledDriverId, organizationId: orgId },
+                  select: { id: true, firstName: true, lastName: true },
+              })
+            : null,
+        prefilledTripId
+            ? prisma.trip.findFirst({
+                  where: { id: prefilledTripId, organizationId: orgId },
+                  select: { id: true, originCity: true, destinationCity: true },
+              })
+            : null,
+    ]);
+
     return (
         <div className="flex flex-col gap-6">
             <PageHeader
@@ -51,10 +84,26 @@ export default async function NewExpensePage({ searchParams }: NewExpensePagePro
             <div className="w-full">
                 <ExpenseForm
                     accounts={accounts}
-                    prefilledTripId={prefilledTripId}
-                    prefilledTruckId={prefilledTruckId}
-                    prefilledDriverId={prefilledDriverId}
-                    prefilledSupplierId={prefilledSupplierId}
+                    initialSelected={{
+                        supplier: supplier
+                            ? {
+                                  id: supplier.id,
+                                  label: supplier.name,
+                                  description: supplier.contactPerson ?? undefined,
+                              }
+                            : undefined,
+                        trucks: truck ? [{ id: truck.id, label: truck.registrationNo }] : undefined,
+                        drivers: driver
+                            ? [{ id: driver.id, label: `${driver.firstName} ${driver.lastName}` }]
+                            : undefined,
+                        trips: trip
+                            ? [{ id: trip.id, label: `${trip.originCity} → ${trip.destinationCity}` }]
+                            : undefined,
+                    }}
+                    prefilledTripId={trip?.id}
+                    prefilledTruckId={truck?.id}
+                    prefilledDriverId={driver?.id}
+                    prefilledSupplierId={supplier?.id}
                     prefilledIsBusinessExpense={prefilledIsBusinessExpense}
                 />
             </div>
