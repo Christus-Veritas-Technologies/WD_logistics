@@ -245,7 +245,7 @@ model Truck {
   model           String
   year            Int
   status          String   @default("active") // active, in_service, in_repair, inactive, decommissioned
-  currentMileage  Int      @default(0)
+  currentMileage  Float    @default(0) // km; decimals allowed — an odometer reads 123456.7
   fuelType        String?
   tankCapacity    Float?
   image           String?
@@ -668,10 +668,11 @@ model Trip {
   loadUnits          Int?
 
   // Mileage Tracking
-  estimatedMileage   Int
-  actualMileage      Int?
-  startOdometer      Int?
-  endOdometer        Int?
+  // Kilometres, so fractional: 412.5 km is a distance, not a typo.
+  estimatedMileage   Float
+  actualMileage      Float?
+  startOdometer      Float?
+  endOdometer        Float?
 
   // Financial
   revenue            Float     @default(0)
@@ -930,7 +931,7 @@ model InvoiceLineItem {
   invoiceId   String
   invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   description String
-  quantity    Int      @default(1)
+  quantity    Float    @default(1)
   unitPrice   Float
   total       Float
 
@@ -1025,8 +1026,10 @@ model InventoryItem {
   defaultExpenseCategoryId String?
   defaultExpenseCategory   ExpenseCategory? @relation("InventoryDefaultCategory", fields: [defaultExpenseCategoryId], references: [id], onDelete: SetNull)
   unit           String?  // free-form unit label, e.g. "litre", "kg", "piece"
-  quantity       Int      @default(0)
-  minQuantity    Int      @default(5)
+  // Fractional, because stock is measured as well as counted: 0.5 litre of
+  // brake fluid, 12.5 kg of grease.
+  quantity       Float    @default(0)
+  minQuantity    Float    @default(5)
   unitCost       Float?
   location       String?
   supplier       String?
@@ -1051,9 +1054,9 @@ model StockMovement {
   inventoryItemId String
   inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
   type            String   // in, out, adjustment
-  quantity        Int
-  quantityBefore  Int
-  quantityAfter   Int
+  quantity        Float
+  quantityBefore  Float
+  quantityAfter   Float
   destination     String?  // where it went (out) or came from (in), free text
   reason          String?
   /// Where it went, as a record rather than a sentence. `destination` was the
@@ -1094,7 +1097,7 @@ model PartAllocation {
   truck           Truck    @relation(fields: [truckId], references: [id])
   allocatedById   String
   allocatedBy     Employee @relation(fields: [allocatedById], references: [id])
-  quantity        Int      @default(1)
+  quantity        Float    @default(1)
   reason          String?
   /// The item's unit cost when it was allocated, so the value of a past
   /// allocation stays correct after the part is repriced. The movement written
