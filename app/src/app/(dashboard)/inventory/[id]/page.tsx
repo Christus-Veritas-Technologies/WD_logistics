@@ -58,6 +58,9 @@ export default async function InventoryItemDetailPage({ params, searchParams }: 
             // The kind of cost this item is, so fitting it to a truck needs no
             // decision from whoever is standing at the shelf.
             defaultExpenseCategory: { select: { id: true, name: true } },
+            // Its stock category. The page only ever showed the old free-text
+            // field, so an item filed under a managed category showed none.
+            label: { select: { name: true } },
         },
     });
 
@@ -134,12 +137,12 @@ export default async function InventoryItemDetailPage({ params, searchParams }: 
                                 </div>
                             </>
                         )}
-                        {item.category && (
+                        {(item.label || item.category) && (
                             <>
                                 <Separator />
                                 <div className="flex items-center justify-between">
                                     <span className="text-muted-foreground">Category</span>
-                                    <span className="font-medium">{item.category}</span>
+                                    <span className="font-medium">{item.label?.name ?? item.category}</span>
                                 </div>
                             </>
                         )}

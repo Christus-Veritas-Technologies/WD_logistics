@@ -208,14 +208,14 @@ export function InventoryForm({
                     {/* A managed list, not free text: "Brakes", "brakes" and
                         "Brake Parts" used to be three different categories and
                         the list page could not filter by any of them. New
-                        labels are added from the Labels button on the stock
-                        list. */}
+                        categories are added from the Categories button on the
+                        stock list. */}
                     <FormField
                         control={form.control}
                         name="labelId"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Label</FormLabel>
+                                <FormLabel>Category</FormLabel>
                                 <Select
                                     value={field.value ?? NO_LABEL}
                                     onValueChange={(value) =>
@@ -224,11 +224,11 @@ export function InventoryForm({
                                 >
                                     <FormControl>
                                         <SelectTrigger>
-                                            <SelectValue placeholder="No label" />
+                                            <SelectValue placeholder="No category" />
                                         </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
-                                        <SelectItem value={NO_LABEL}>No label</SelectItem>
+                                        <SelectItem value={NO_LABEL}>No category</SelectItem>
                                         {labels.map((label) => (
                                             <SelectItem key={label.id} value={label.id}>
                                                 {label.name}
@@ -238,8 +238,8 @@ export function InventoryForm({
                                 </Select>
                                 <FormDescription>
                                     {labels.length === 0
-                                        ? "No labels yet — add some with the Labels button on the stock list."
-                                        : "How the shelves are organised. The stock list filters by this."}
+                                        ? "No categories yet — add some with the Categories button on the stock list."
+                                        : "Groups similar items together. The stock list filters by this."}
                                 </FormDescription>
                                 <FormMessage />
                             </FormItem>

@@ -79,7 +79,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
             sum += value;
             // By label now, falling back to whatever free text an item was
             // filed under before labels existed.
-            const key = item.label?.name || item.category || "Unlabelled";
+            const key = item.label?.name || item.category || "Uncategorised";
             const existing = byCategory.get(key) ?? { value: 0, itemCount: 0 };
             byCategory.set(key, { value: existing.value + value, itemCount: existing.itemCount + 1 });
         }

@@ -68,7 +68,7 @@ export async function createInventoryLabel(data: { name: string; color?: string 
 
   const name = cleanName(data.name);
   if (name.length < 2) {
-    return { success: false as const, error: "Give the label a name of at least two characters." };
+    return { success: false as const, error: "Give the category a name of at least two characters." };
   }
 
   // Case-insensitively, because the whole point is to stop "Brakes" and
@@ -82,7 +82,7 @@ export async function createInventoryLabel(data: { name: string; color?: string 
     select: { name: true },
   });
   if (clash) {
-    return { success: false as const, error: `There is already a label called "${clash.name}".` };
+    return { success: false as const, error: `There is already a category called "${clash.name}".` };
   }
 
   const highest = await prisma.inventoryLabel.findFirst({
@@ -109,7 +109,7 @@ export async function renameInventoryLabel(id: string, data: { name: string; col
 
   const name = cleanName(data.name);
   if (name.length < 2) {
-    return { success: false as const, error: "Give the label a name of at least two characters." };
+    return { success: false as const, error: "Give the category a name of at least two characters." };
   }
 
   const existing = await prisma.inventoryLabel.findFirst({
@@ -117,7 +117,7 @@ export async function renameInventoryLabel(id: string, data: { name: string; col
     select: { id: true },
   });
   if (!existing) {
-    return { success: false as const, error: "Label not found" };
+    return { success: false as const, error: "Category not found" };
   }
 
   const clash = await prisma.inventoryLabel.findFirst({
@@ -129,7 +129,7 @@ export async function renameInventoryLabel(id: string, data: { name: string; col
     select: { name: true },
   });
   if (clash) {
-    return { success: false as const, error: `There is already a label called "${clash.name}".` };
+    return { success: false as const, error: `There is already a category called "${clash.name}".` };
   }
 
   // One write, and every item carrying the label reads as renamed — which is
@@ -158,7 +158,7 @@ export async function deleteInventoryLabel(id: string) {
     include: { _count: { select: { items: true } } },
   });
   if (!label) {
-    return { success: false as const, error: "Label not found" };
+    return { success: false as const, error: "Category not found" };
   }
 
   // The FK is SetNull, so the items are detached by the delete itself; this
@@ -173,7 +173,7 @@ export async function deleteInventoryLabel(id: string) {
     message:
       affected === 0
         ? `"${label.name}" removed.`
-        : `"${label.name}" removed — ${affected} ${affected === 1 ? "item is" : "items are"} now unlabelled.`,
+        : `"${label.name}" removed — ${affected} ${affected === 1 ? "item is" : "items are"} now uncategorised.`,
   };
 }
 

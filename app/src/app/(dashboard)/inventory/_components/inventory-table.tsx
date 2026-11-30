@@ -158,7 +158,7 @@ export function InventoryTable({ items, role, canSeeValue, labels = [] }: Invent
                         {[
                             { id: ALL, name: "All" },
                             ...labels,
-                            ...(unlabelled > 0 ? [{ id: UNLABELLED, name: "Unlabelled" }] : []),
+                            ...(unlabelled > 0 ? [{ id: UNLABELLED, name: "Uncategorised" }] : []),
                         ].map((option) => (
                             <Button
                                 key={option.id}
@@ -183,7 +183,7 @@ export function InventoryTable({ items, role, canSeeValue, labels = [] }: Invent
                             <TableRow>
                                 <TableHead>Name</TableHead>
                                 <TableHead className="hidden md:table-cell">SKU</TableHead>
-                                <TableHead className="hidden sm:table-cell">Label</TableHead>
+                                <TableHead className="hidden sm:table-cell">Category</TableHead>
                                 <TableHead className="text-right">Quantity</TableHead>
                                 {canSeeValue && (
                                     <TableHead className="text-right hidden lg:table-cell">Unit Cost</TableHead>
