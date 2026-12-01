@@ -90,7 +90,6 @@
   "devDependencies": {
     "@types/qrcode-terminal": "^0.12.2",
     "@types/web-push": "^3.6.4",
-    "@better-auth/cli": "^1.4.10",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "^8.11.0",
@@ -106,13 +105,11 @@
   },
   "ignoreScripts": [
     "sharp",
-    "unrs-resolver",
-    "better-sqlite3"
+    "unrs-resolver"
   ],
   "trustedDependencies": [
     "@prisma/client",
     "@prisma/engines",
-    "better-sqlite3",
     "prisma",
     "sharp",
     "unrs-resolver"
