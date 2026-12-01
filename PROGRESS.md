@@ -1125,3 +1125,26 @@ checkbox, WhatsApp contact on/off for linked contacts.
 had to be linked to a login cannot be switched *off* — `saveWhatsAppContact`
 refuses any edit to an unlinked contact. Turning access off only narrows it,
 but that is an access rule, so it was left for the client to rule on.
+
+## The deploy that timed out (2026-11-30)
+
+The first deploy of the decimals round failed at Coolify's 60-minute limit
+with `next build` still compiling. Not a code fault: the same image builds
+from scratch in about two minutes on a 4-core box (`next build` 60 s). The
+build server ran every step 30–130× slower — `npm install -g bun` took 9–13
+minutes, `bun install` 17, base-image extraction 5 — and the deploy before
+it had already taken 41 minutes. Coolify also built with `--no-cache`, so
+every layer, Chromium included, was rebuilt from nothing.
+
+Fixed in the repo: bun is copied from a pinned `oven/bun` image instead of
+installed through npm; `bun install` keeps its downloads in a BuildKit cache
+mount; and `@better-auth/cli`, unused, is gone — it was pulling in a Prisma 5
+client whose postinstall took 12.5 of those minutes.
+
+Not fixable from the repo, and still needed:
+- Raise the deployment timeout (Coolify: Server → Advanced → Builds).
+- Find out why the server is so slow: `free -h` (swap in use?), `df -h`,
+  `uptime` (load), `docker system df`, and whether the agent or another app
+  was building at the same time.
+- Deploy with the build cache unless there is a reason not to; with it,
+  only the source layers and `next build` re-run.
