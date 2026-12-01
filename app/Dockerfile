@@ -35,7 +35,13 @@ FROM node:22-slim AS builder
 
 WORKDIR /app
 
-RUN npm install -g bun
+# Bun as a single binary copied out of its own image, pinned. It used to be
+# `npm install -g bun`, unpinned (so each deploy got whatever was newest),
+# and on the production build server that one line took 9-13 minutes per
+# stage — a third of the time before `next build` even started, on the
+# deploy that hit Coolify's 60-minute limit on 30 Nov. Bump the tag here and
+# in the runtime stage together.
+COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 
 # openssl/ca-certificates: Prisma's query engine + TLS to Postgres
 # (sslmode=require etc).
@@ -53,7 +59,11 @@ COPY app/prisma ./prisma
 COPY app/prisma.config.ts ./
 COPY app/scripts ./scripts
 
-RUN bun install --frozen-lockfile
+# The cache mount keeps bun's download cache between builds, so packages are
+# not fetched again on every deploy. It is not part of any image layer, and
+# BuildKit keeps it even when Coolify builds with --no-cache.
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile
 
 # Source after install for better layer caching.
 COPY app/next.config.ts app/tsconfig.json app/postcss.config.mjs ./
@@ -131,8 +141,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # imports the generated Prisma client, which is TypeScript source
 # (src/generated/prisma/client.ts), and Bun transpiles that on the fly the
 # same way it already runs prisma/seed.ts locally. `next start` itself runs
-# under plain Node, not Bun — see the CMD comment.
-RUN npm install -g bun
+# under plain Node, not Bun — see the CMD comment. Same pinned binary as the
+# builder stage.
+COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 
 ENV NODE_ENV=production \
     PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
