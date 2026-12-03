@@ -11,11 +11,15 @@
 # Pull requests build the image but do not publish it, so a broken Dockerfile
 # or a failing `next build` shows up on the PR before it reaches main.
 #
-# Needs, in this repository's Settings → Secrets and variables → Actions:
+# Publishing credentials: once this repository lives in the
+# Christus-Veritas-Technologies org, the workflow's own GITHUB_TOKEN can push
+# to the org's registry and nothing needs configuring. While it still lives in
+# a personal account it needs, in Settings → Secrets and variables → Actions:
 #   secrets.CVT_PACKAGES_TOKEN   classic token with write:packages, from a member
 #                                of Christus-Veritas-Technologies (pushes only)
 #   vars.CVT_PACKAGES_USER       that member's GitHub username (defaults to the
 #                                repository owner)
+# Optional either way:
 #   secrets.COOLIFY_DEPLOY_URL   optional: Coolify's deploy webhook for the app
 #   secrets.COOLIFY_TOKEN        optional: a Coolify API token allowed to deploy
 # The three NEXT_PUBLIC_/R2 values below are public URLs baked into the
@@ -45,6 +49,8 @@ concurrency:
 env:
   IMAGE: ghcr.io/christus-veritas-technologies/wd-logistics-app
   PUBLISH: ${{ github.event_name != 'pull_request' }}
+  # In the org, the built-in token is enough; outside it, a member's token.
+  IN_ORG: ${{ github.repository_owner == 'Christus-Veritas-Technologies' }}
 
 jobs:
   build:
@@ -52,11 +58,12 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
       - name: Check the registry token is set
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' && env.IN_ORG != 'true'
         env:
           TOKEN: ${{ secrets.CVT_PACKAGES_TOKEN }}
         run: |
@@ -72,8 +79,8 @@ jobs:
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: ${{ vars.CVT_PACKAGES_USER || github.repository_owner }}
-          password: ${{ secrets.CVT_PACKAGES_TOKEN }}
+          username: ${{ env.IN_ORG == 'true' && github.actor || vars.CVT_PACKAGES_USER || github.repository_owner }}
+          password: ${{ env.IN_ORG == 'true' && secrets.GITHUB_TOKEN || secrets.CVT_PACKAGES_TOKEN }}
 
       - name: Build${{ github.event_name != 'pull_request' && ' and publish' || '' }}
         uses: docker/build-push-action@v6
