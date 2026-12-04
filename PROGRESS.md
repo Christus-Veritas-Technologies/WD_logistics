@@ -1214,18 +1214,27 @@ Verified on 3 Dec: the running container is image `sha256:88079a0b…`
 `20261130120000_fractional_quantities` applied on first start), and the data
 is all there (302 stock items, 69 trips, 63 invoices, 408 expenses).
 
-Still open from that first start:
+What that first start turned up, and what became of it (4 Dec):
 
-- **`backfill-assignments.ts` fails on every deploy.** It derives each
-  driver's truck history from trips, and for a driver who already has an
-  open assignment recorded by the app — with a different start date — it
-  tries to open a second one and hits `driver_truck_assignment_one_open_per_driver`.
-  It stops at the first such driver, so the drivers after it are never
-  backfilled. The app starts regardless; the script needs to skip (or close)
-  an existing open assignment instead of creating a second.
-- **`backfill-stock-expenses.ts` lists 14 rows it will not guess at**: stock
-  issued to "Employee PPE" (5), "Employee's PPE" (8) and "Commercial" (1),
-  none of which is a truck or trailer. The client has to say where those
-  costs belong.
-- The **Website** (`site/`) is still built on localhost the old way. Same
-  treatment planned, as its own workflow and image.
+- **`backfill-assignments.ts` failed on every deploy.** For a driver the app
+  had already reassigned, the trips put the start of the same stretch months
+  earlier, so it tried to open a second assignment, hit
+  `driver_truck_assignment_one_open_per_driver`, and stopped — the drivers
+  after the first collision were never backfilled. Fixed: the app's own rows
+  now win (the earliest one is a cut-off; derived history only fills in
+  before it), a segment on a truck someone else now holds is listed instead
+  of written, and a failed row no longer stops the rest. The next deploy
+  fills in the drivers it never reached.
+- **`backfill-stock-expenses.ts` skipped 14 rows**: stock issued to "Employee
+  PPE" (5), "Employee's PPE" (8) and "Commercial" (1). Fixed by treating
+  "Somewhere else" as a **company overhead** (`isBusinessExpense`, no fleet
+  link, already paid, no account debited) — in the take-out dialog from now
+  on, and in the backfill for these old rows. If the items involved have no
+  default expense category, the deploy log will now list them under "no
+  expense category set" instead: set one on the item and the next deploy posts
+  them. A vehicle-sounding destination that matches no registration is still
+  left for a person.
+- The **Website** (`site/`) now deploys the same way: built by
+  `build-site-image.yml`, run as "Website (image)" `ezlbcyn41j2ovbeqsuvngrpa`
+  on localhost, and the old Website `sg72kzpl15dnduyjhpucfkue` is stopped, not
+  deleted.
