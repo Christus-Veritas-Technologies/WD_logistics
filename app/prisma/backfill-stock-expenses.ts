@@ -15,7 +15,7 @@
  *     ("Truck ABC-1234", "Workshop"). Where that sentence names a truck or
  *     trailer on the fleet, the cost goes there, dated `createdAt`. Where it
  *     names somewhere that is not the fleet at all ("Employee PPE",
- *     "Workshop"), the cost is a company overhead — what the take-out dialog
+ *     "Workshop"), the cost is a business expense — what the take-out dialog
  *     itself records for "Somewhere else" since 4 Dec 2026, so old and new
  *     withdrawals land in the same place.
  *
@@ -71,7 +71,7 @@ interface Planned {
   categoryId: string;
   categoryName: string;
   target: string;
-  /** Neither truck nor trailer: a company overhead. */
+  /** Neither truck nor trailer: a business expense. */
   overhead?: boolean;
   truckId?: string | null;
   trailerId?: string | null;
@@ -270,7 +270,7 @@ async function main() {
         pricedToday: movement.unitCost == null && movement.createdAt < UNIT_COST_SINCE,
         categoryId: item.defaultExpenseCategoryId,
         categoryName: item.defaultExpenseCategory?.name ?? "—",
-        target: fleet?.label ?? "company overhead",
+        target: fleet?.label ?? "business expense",
         overhead: !fleet,
         truckId: fleet?.truckId ?? null,
         trailerId: fleet?.trailerId ?? null,
@@ -306,7 +306,7 @@ async function main() {
         .reduce((sum, row) => sum + row.unitCost * row.quantity, 0);
       console.log(
         `  ${money(value)} of stock to charge` +
-          (overheadValue ? `, ${money(overheadValue)} of it as company overhead` : "") +
+          (overheadValue ? `, ${money(overheadValue)} of it as business expenses` : "") +
           (estimated ? `, ${estimated} row(s) priced at today's cost (~) — check those` : ""),
       );
       totalRows += planned.length;

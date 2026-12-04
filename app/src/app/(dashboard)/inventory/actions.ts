@@ -425,7 +425,7 @@ export async function takeOutStock(data: {
     //
     // "Somewhere else" — the workshop, staff PPE — used to post nothing at all,
     // so work suits and T-shirts left the shelf and their cost left the books.
-    // It now posts a company overhead, which needs a category just the same.
+    // It now posts a business expense, which needs a category just the same.
     // An item with no unit cost has nothing to post, so it only needs one when
     // a record is named, as before.
     const categoryId = data.expenseCategoryId || item.defaultExpenseCategoryId;

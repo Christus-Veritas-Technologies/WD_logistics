@@ -47,7 +47,7 @@ export class InsufficientStockError extends Error {
 
 /**
  * Where a part went. Exactly one of these, or none for "somewhere else" — the
- * workshop, the yard, staff PPE — whose cost is then a company overhead.
+ * workshop, the yard, staff PPE — whose cost is then a business expense.
  */
 export interface StockDestination {
   truckId?: string | null;
@@ -65,7 +65,7 @@ export function hasStockDestination(destination: StockDestination): boolean {
 
 /**
  * Turn stock leaving the storeroom into a cost on the thing that got it, or a
- * company overhead when nothing on record got it.
+ * business expense when nothing on record got it.
  *
  * Nothing in the inventory flow created an expense before this — a grep for
  * "expense" across the whole inventory folder matched nothing — so a $20 brake

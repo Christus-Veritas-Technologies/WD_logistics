@@ -695,7 +695,7 @@ async function main() {
         ? Object.values(overheadExpense._count).reduce((sum, n) => sum + n, 0)
         : -1;
       record(
-        "as a company overhead linked to nothing in the fleet",
+        "as a business expense linked to nothing in the fleet",
         Boolean(overheadExpense?.isBusinessExpense) && links === 0,
         overheadExpense
           ? `isBusinessExpense ${overheadExpense.isBusinessExpense}, ${links} fleet link(s)`

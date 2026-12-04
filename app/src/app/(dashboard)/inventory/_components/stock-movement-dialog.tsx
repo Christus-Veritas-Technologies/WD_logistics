@@ -118,7 +118,7 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
     // to and what kind of cost it is. The dialog says which of those is missing
     // rather than taking the stock out in silence.
     const linkedToRecord = goingTo !== "other" && Boolean(goingToId);
-    // "Somewhere else" is a company overhead rather than nothing at all.
+    // "Somewhere else" is a business expense rather than nothing at all.
     const isOverhead = goingTo === "other";
     const needsCategory = linkedToRecord || (isOverhead && item.unitCost != null && item.unitCost > 0);
     const willPostCost =
@@ -187,7 +187,7 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
                         ? result.postedAmount
                         : null;
                 if (posted != null) {
-                    const on = isOverhead ? "a company overhead" : `a cost on ${destinationText}`;
+                    const on = isOverhead ? "a business expense" : `a cost on ${destinationText}`;
                     toast.success(
                         showValue ? `${formatCurrency(posted)} recorded as ${on}` : `Recorded as ${on}`
                     );
@@ -326,7 +326,7 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
                                     />
                                     <p className="text-xs text-muted-foreground">
                                         No truck, trailer, trip or driver carries this — its cost is
-                                        recorded as a company overhead.
+                                        recorded as a business expense.
                                     </p>
                                 </div>
                             ) : (
@@ -367,7 +367,7 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
                                 >
                                     {willPostCost
                                         ? isOverhead
-                                            ? "Company overheads go up by what this stock is worth."
+                                            ? "Recorded as a business expense, tied to no truck, trip or driver."
                                             : "Its costs go up by what this stock is worth."
                                         : !item.unitCost
                                           ? "This item has no unit cost, so no cost can be recorded — the stock still leaves."

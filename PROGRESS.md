@@ -1227,7 +1227,7 @@ What that first start turned up, and what became of it (4 Dec):
   fills in the drivers it never reached.
 - **`backfill-stock-expenses.ts` skipped 14 rows**: stock issued to "Employee
   PPE" (5), "Employee's PPE" (8) and "Commercial" (1). Fixed by treating
-  "Somewhere else" as a **company overhead** (`isBusinessExpense`, no fleet
+  "Somewhere else" as a **business expense** (`isBusinessExpense`, no fleet
   link, already paid, no account debited) — in the take-out dialog from now
   on, and in the backfill for these old rows. If the items involved have no
   default expense category, the deploy log will now list them under "no
