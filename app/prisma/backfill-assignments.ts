@@ -18,6 +18,25 @@
  *
  * Idempotent: rows it would create that already exist are skipped, so running
  * it twice produces no duplicates.
+ *
+ * ## The app's own records win
+ *
+ * Once the feature shipped, every assignment made in the app wrote its own row,
+ * with the real date. The trips can only guess at that date, so a derived
+ * segment and the recorded one disagree: the trips say a driver has been on a
+ * truck since their first trip on it in March, the app says since the
+ * reassignment in October. Writing both left two open rows for one driver,
+ * which the `one_open_per_driver` index refuses — and the first refusal threw
+ * out of the loop, so every driver after it never got their history at all.
+ *
+ * So for each driver, the earliest row the app recorded itself is a cut-off:
+ * derived segments that start on or after it are dropped (the app already
+ * knows that stretch), and those before it end no later than it. History is
+ * only ever filled in *before* what the app knows, never written over it.
+ *
+ * A segment that would still be open, on a truck another driver currently
+ * holds, is listed and skipped: the trips cannot say when the handover was.
+ * Any row that fails to write is listed and the rest carry on.
  */
 
 import { prisma } from "../src/lib/prisma";
@@ -40,6 +59,9 @@ async function main() {
 
   let totalPlanned = 0;
   let totalSkipped = 0;
+  let totalSuperseded = 0;
+  const unresolved: string[] = [];
+  const failed: string[] = [];
 
   for (const org of organizations) {
     console.log(`\n=== ${org.name} ===`);
@@ -137,9 +159,68 @@ async function main() {
       segments.push(...driverSegments);
     }
 
+    // ---- Reconcile with what the app has recorded itself ----
+    const existing = await prisma.driverTruckAssignment.findMany({
+      where: { organizationId: org.id },
+      select: { driverId: true, truckId: true, startDate: true, endDate: true, endReason: true },
+    });
+    const sameRow = (segment: Segment, row: (typeof existing)[number]) =>
+      row.driverId === segment.driverId &&
+      row.truckId === segment.truckId &&
+      row.startDate.getTime() === segment.startDate.getTime();
+
+    // A row is the app's own when no derived segment produced it.
+    const cutoffByDriver = new Map<string, Date>();
+    // Closed rows this script wrote on an earlier run are not the app's, even
+    // if trips edited since mean the derivation no longer reproduces them.
+    for (const row of existing) {
+      if (row.endReason === "backfill") continue;
+      if (segments.some((segment) => sameRow(segment, row))) continue;
+      const current = cutoffByDriver.get(row.driverId);
+      if (!current || row.startDate < current) cutoffByDriver.set(row.driverId, row.startDate);
+    }
+
+    // Trucks someone holds right now, so a derived open segment cannot claim one.
+    const openTrucks = new Map(
+      existing.filter((row) => row.endDate === null).map((row) => [row.truckId, row.driverId]),
+    );
+
+    const toWrite: Segment[] = [];
+    for (const segment of segments) {
+      if (existing.some((row) => sameRow(segment, row))) {
+        totalSkipped += 1;
+        continue;
+      }
+
+      const cutoff = cutoffByDriver.get(segment.driverId);
+      if (cutoff) {
+        // The app already knows this stretch.
+        if (segment.startDate >= cutoff) {
+          totalSuperseded += 1;
+          continue;
+        }
+        if (segment.endDate === null || segment.endDate > cutoff) segment.endDate = cutoff;
+      }
+
+      if (segment.endDate === null) {
+        const holder = openTrucks.get(segment.truckId);
+        if (holder && holder !== segment.driverId) {
+          unresolved.push(
+            `${segment.driverName} on ${segment.registrationNo}: another driver holds that truck now, ` +
+              "and the trips do not say when it changed hands",
+          );
+          continue;
+        }
+      }
+
+      toWrite.push(segment);
+      // Claimed now, so a second driver's derived segment cannot take it too.
+      if (segment.endDate === null) openTrucks.set(segment.truckId, segment.driverId);
+    }
+
     // ---- Report, then optionally write ----
     const byDriver = new Map<string, Segment[]>();
-    for (const segment of segments) {
+    for (const segment of toWrite) {
       const list = byDriver.get(segment.driverName) ?? [];
       list.push(segment);
       byDriver.set(segment.driverName, list);
@@ -156,24 +237,12 @@ async function main() {
       }
     }
 
-    for (const segment of segments) {
-      // Idempotence: the same driver, truck and start date is the same row.
-      const existing = await prisma.driverTruckAssignment.findFirst({
-        where: {
-          driverId: segment.driverId,
-          truckId: segment.truckId,
-          startDate: segment.startDate,
-        },
-        select: { id: true },
-      });
-
-      if (existing) {
-        totalSkipped += 1;
+    for (const segment of toWrite) {
+      if (!APPLY) {
+        totalPlanned += 1;
         continue;
       }
-
-      totalPlanned += 1;
-      if (APPLY) {
+      try {
         await prisma.driverTruckAssignment.create({
           data: {
             organizationId: org.id,
@@ -184,14 +253,29 @@ async function main() {
             endReason: segment.endDate ? "backfill" : null,
           },
         });
+        totalPlanned += 1;
+      } catch (error) {
+        failed.push(
+          `${segment.driverName} on ${segment.registrationNo} from ` +
+            `${segment.startDate.toISOString().split("T")[0]}: ${(error as Error).message.trim().split("\n").pop()}`,
+        );
       }
     }
   }
 
   console.log(
     `\n${APPLY ? "Created" : "Would create"} ${totalPlanned} assignment(s); ` +
-      `${totalSkipped} already existed.`,
+      `${totalSkipped} already existed; ${totalSuperseded} covered by what the app recorded itself.`,
   );
+  if (unresolved.length > 0) {
+    console.log(`\n${unresolved.length} segment(s) left out — these need a person:`);
+    for (const line of unresolved) console.log(`  ${line}`);
+  }
+  if (failed.length > 0) {
+    console.log(`\n${failed.length} segment(s) failed to write:`);
+    for (const line of failed) console.log(`  ${line}`);
+    process.exitCode = 1;
+  }
   if (!APPLY) {
     console.log(
       "\nThis was a dry run. Review the segments above — they are derived " +
