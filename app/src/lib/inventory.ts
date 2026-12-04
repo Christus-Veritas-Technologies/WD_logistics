@@ -45,7 +45,10 @@ export class InsufficientStockError extends Error {
   }
 }
 
-/** Where a part went. Exactly one of these, or none for "somewhere else". */
+/**
+ * Where a part went. Exactly one of these, or none for "somewhere else" — the
+ * workshop, the yard, staff PPE — whose cost is then a company overhead.
+ */
 export interface StockDestination {
   truckId?: string | null;
   trailerId?: string | null;
@@ -53,8 +56,16 @@ export interface StockDestination {
   driverId?: string | null;
 }
 
+/** True when the stock went to a truck, trailer, trip or driver on record. */
+export function hasStockDestination(destination: StockDestination): boolean {
+  return Boolean(
+    destination.truckId || destination.trailerId || destination.tripId || destination.driverId,
+  );
+}
+
 /**
- * Turn stock leaving the storeroom into a cost on the thing that got it.
+ * Turn stock leaving the storeroom into a cost on the thing that got it, or a
+ * company overhead when nothing on record got it.
  *
  * Nothing in the inventory flow created an expense before this — a grep for
  * "expense" across the whole inventory folder matched nothing — so a $20 brake
@@ -116,6 +127,11 @@ export async function postStockExpense(
       ...(params.destination.driverId
         ? { driverExpenses: { create: { driverId: params.destination.driverId } } }
         : {}),
+      // Nothing named: the cost is the company's, not the fleet's. Marking it
+      // as an overhead is what keeps it from being an orphan that counts in the
+      // company total and in none of the attribution — the same rule the
+      // expense forms enforce.
+      isBusinessExpense: !hasStockDestination(params.destination),
     },
   });
 

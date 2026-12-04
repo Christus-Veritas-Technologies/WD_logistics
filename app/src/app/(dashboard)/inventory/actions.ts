@@ -422,9 +422,16 @@ export async function takeOutStock(data: {
     // The cost only lands somewhere if we know both where it went and what
     // kind of cost it is. Say which is missing rather than silently writing
     // nothing, which is what the old behaviour amounted to.
+    //
+    // "Somewhere else" — the workshop, staff PPE — used to post nothing at all,
+    // so work suits and T-shirts left the shelf and their cost left the books.
+    // It now posts a company overhead, which needs a category just the same.
+    // An item with no unit cost has nothing to post, so it only needs one when
+    // a record is named, as before.
     const categoryId = data.expenseCategoryId || item.defaultExpenseCategoryId;
-    const postCost = named === 1 && Boolean(categoryId) && (item.unitCost ?? 0) > 0;
-    if (named === 1 && !categoryId) {
+    const priced = (item.unitCost ?? 0) > 0;
+    const postCost = Boolean(categoryId) && priced;
+    if (!categoryId && (named === 1 || priced)) {
       return {
         success: false as const,
         error:
