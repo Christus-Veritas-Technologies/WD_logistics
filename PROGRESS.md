@@ -1148,3 +1148,84 @@ Not fixable from the repo, and still needed:
   was building at the same time.
 - Deploy with the build cache unless there is a reason not to; with it,
   only the source layers and `next build` re-run.
+
+## How the web app deploys now (2026-12-03)
+
+The fixes above were not enough: `next build` needs about 3 GB of RAM and
+Coolify's "localhost" server has about 2 GB free with everything else on it,
+so the build swapped the whole box into the ground and froze every other app
+on it. **The web app is no longer built on any server.**
+
+- **Build:** `.github/workflows/build-app-image.yml` (PR #5). Every push to
+  `main` that touches `app/**` builds `app/Dockerfile` on a GitHub runner and
+  publishes `ghcr.io/christus-veritas-technologies/wd-logistics-app` as
+  `:latest` and `:<commit sha>`. Pull requests build without publishing, so a
+  broken Dockerfile shows up on the PR. The package is **private**.
+- **Run:** Coolify resource **"Web app (image)"** in WD Logistics → production
+  (`n3gzgv6k6p4iifrw1llqcmud`), build pack *Docker Image*, on localhost. Port
+  3000, domain `https://cloud.wd-logistics.co.zw` with HTTP→HTTPS, the same
+  26 environment variables as before, and a persistent volume at
+  `/app/.wwebjs_auth`. The healthcheck is the image's own `HEALTHCHECK`.
+- **Deploying:** after the Actions run on `main` goes green, press
+  **Redeploy on "Web app (image)"**. It only pulls and restarts, so it is safe
+  at any hour. Once the repo secrets `COOLIFY_DEPLOY_URL` and `COOLIFY_TOKEN`
+  are set, the workflow's last step does this by itself. The token is a
+  Coolify API token that can deploy and read that one resource and nothing
+  else; it expires around 3 Dec 2027, and when it does that step goes red.
+- **Rolling back:** set the resource's image tag to an earlier commit sha
+  instead of `latest` and redeploy.
+- **Registry login:** both servers are logged in to `ghcr.io` (Coolify →
+  Registries → Multi-Server Login) with a classic `read:packages` token.
+  Coolify does not store it; Docker keeps it in `~/.docker/config.json` on
+  each server. When it expires, pulls fail with "denied" — log in again there.
+- **The old "Web app"** (`p3x1equ3y39gjsypackask6u`, Dockerfile build pack)
+  is **stopped, not deleted**. Never press Redeploy or Restart on it: that is
+  the build that froze the server. Its config still lists the domain, so
+  starting it would fight the new resource for it.
+- **NEXT_PUBLIC_ values are baked in at build time** by the workflow, not
+  read from Coolify: `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_AGENT_URL` and
+  `R2_PUBLIC_URL`. Changing one in Coolify does nothing for the browser; set
+  the repository variable of the same name and rebuild. The VAPID public key
+  is the exception — the browser fetches it from `/api/push/public-key` at
+  runtime.
+- **Server build settings** (Server → Advanced → Builds): deployment timeout
+  back to 3600 s on both servers, and one concurrent build on localhost.
+
+Things learned doing it:
+
+- Coolify cannot switch an existing application to a Docker image (its build
+  strategy list has no such option), hence a new resource beside the old one.
+- The old resource had **no persistent storage**, despite being thought to.
+  The app's own WhatsApp pairing lived inside the container and was lost on
+  every deploy. The new volume fixes that from now on.
+- localhost's first two pulls of the image failed with `connection reset by
+  peer` on its IPv6 route to ghcr.io. A plain `docker pull` from Coolify →
+  Servers → localhost → Terminal succeeded first time, after which the
+  deploy took seconds. If it recurs, do that again before redeploying; if it
+  keeps recurring, make localhost prefer IPv4 for ghcr.io.
+- In this Coolify version, removing a domain offers to **also delete its DNS
+  record, ticked by default**, and stopping an app offers to **run Docker
+  cleanup server-wide, ticked by default**. Untick both unless that is
+  what you mean.
+
+Verified on 3 Dec: the running container is image `sha256:88079a0b…`
+(revision `0d27652`, the tip of `main`), healthy, `/sign-in` returns 200,
+`prisma migrate status` reports the schema up to date (35 migrations,
+`20261130120000_fractional_quantities` applied on first start), and the data
+is all there (302 stock items, 69 trips, 63 invoices, 408 expenses).
+
+Still open from that first start:
+
+- **`backfill-assignments.ts` fails on every deploy.** It derives each
+  driver's truck history from trips, and for a driver who already has an
+  open assignment recorded by the app — with a different start date — it
+  tries to open a second one and hits `driver_truck_assignment_one_open_per_driver`.
+  It stops at the first such driver, so the drivers after it are never
+  backfilled. The app starts regardless; the script needs to skip (or close)
+  an existing open assignment instead of creating a second.
+- **`backfill-stock-expenses.ts` lists 14 rows it will not guess at**: stock
+  issued to "Employee PPE" (5), "Employee's PPE" (8) and "Commercial" (1),
+  none of which is a truck or trailer. The client has to say where those
+  costs belong.
+- The **Website** (`site/`) is still built on localhost the old way. Same
+  treatment planned, as its own workflow and image.
