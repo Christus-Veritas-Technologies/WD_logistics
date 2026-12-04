@@ -86,5 +86,7 @@ jobs:
             echo "No Coolify webhook configured — redeploy the website in Coolify to pick up ${IMAGE}:latest."
             exit 0
           fi
-          curl --fail --silent --show-error --max-time 60 \
+          # Coolify answers a GET here with 405 "This endpoint has changed to a
+          # POST request." --fail-with-body prints its reason if it refuses.
+          curl --fail-with-body --silent --show-error --max-time 60 -X POST \
             -H "Authorization: Bearer ${TOKEN}" "${URL}"
