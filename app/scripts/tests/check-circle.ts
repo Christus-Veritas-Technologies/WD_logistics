@@ -663,6 +663,63 @@ async function main() {
         !refused.success,
         refused.success ? "it went through and the cost vanished" : "refused",
       );
+
+      // ------------------------ 5. stock out to "somewhere else" → overhead
+      // Staff PPE, the workshop: nothing on record got it, and that used to
+      // mean the cost was never written anywhere.
+      const truckBeforeOverhead = await getTruckCostBreakdown(organizationId, truck.id, range);
+      const overhead = await takeOutStock({
+        inventoryItemId: item.id,
+        quantity: 1.5,
+        destination: "Employee PPE",
+        reason: `circle check ${RUN} overhead`,
+        expenseCategoryId: unwired.id,
+      });
+      record(
+        "taking stock out to somewhere else posts what it is worth",
+        overhead.success && near(overhead.postedAmount ?? 0, 30),
+        overhead.success ? `posted ${overhead.postedAmount} (1.5 × $20)` : why(overhead),
+      );
+      const overheadExpense = await prisma.expense.findFirst({
+        where: { organizationId, notes: `circle check ${RUN} overhead` },
+        select: {
+          id: true,
+          isBusinessExpense: true,
+          _count: {
+            select: { truckExpenses: true, trailerExpenses: true, tripExpenses: true, driverExpenses: true },
+          },
+        },
+      });
+      if (overheadExpense) created.expenseIds.push(overheadExpense.id);
+      const links = overheadExpense
+        ? Object.values(overheadExpense._count).reduce((sum, n) => sum + n, 0)
+        : -1;
+      record(
+        "as a business expense linked to nothing in the fleet",
+        Boolean(overheadExpense?.isBusinessExpense) && links === 0,
+        overheadExpense
+          ? `isBusinessExpense ${overheadExpense.isBusinessExpense}, ${links} fleet link(s)`
+          : "no expense written",
+      );
+      const truckAfterOverhead = await getTruckCostBreakdown(organizationId, truck.id, range);
+      record(
+        "and no truck's costs move",
+        near(truckAfterOverhead.expenses, truckBeforeOverhead.expenses),
+        `${truckBeforeOverhead.expenses} → ${truckAfterOverhead.expenses}`,
+      );
+
+      const overheadRefused = await takeOutStock({
+        inventoryItemId: uncosted.id,
+        quantity: 1,
+        destination: "Workshop",
+        reason: `circle check ${RUN}`,
+        expenseCategoryId: null,
+      });
+      record(
+        "a priced item to somewhere else with no expense type is refused too",
+        !overheadRefused.success,
+        overheadRefused.success ? "it went through and the cost vanished" : "refused",
+      );
     });
   } finally {
     // ------------------------------------------------------------ clean up

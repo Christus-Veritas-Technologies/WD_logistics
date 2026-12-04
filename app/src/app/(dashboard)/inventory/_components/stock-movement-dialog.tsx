@@ -118,7 +118,11 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
     // to and what kind of cost it is. The dialog says which of those is missing
     // rather than taking the stock out in silence.
     const linkedToRecord = goingTo !== "other" && Boolean(goingToId);
-    const willPostCost = linkedToRecord && Boolean(categoryId) && item.unitCost != null;
+    // "Somewhere else" is a business expense rather than nothing at all.
+    const isOverhead = goingTo === "other";
+    const needsCategory = linkedToRecord || (isOverhead && item.unitCost != null && item.unitCost > 0);
+    const willPostCost =
+        (linkedToRecord || isOverhead) && Boolean(categoryId) && item.unitCost != null && item.unitCost > 0;
     const goingToConfig = GOING_TO.find((option) => option.value === goingTo)!;
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -141,7 +145,7 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
             setError("Say where the stock is going");
             return;
         }
-        if (isOut && linkedToRecord && !categoryId) {
+        if (isOut && needsCategory && !categoryId) {
             setError("Choose which kind of expense this is, so the cost lands in the right place");
             return;
         }
@@ -183,10 +187,9 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
                         ? result.postedAmount
                         : null;
                 if (posted != null) {
+                    const on = isOverhead ? "a business expense" : `a cost on ${destinationText}`;
                     toast.success(
-                        showValue
-                            ? `${formatCurrency(posted)} recorded as a cost on ${destinationText}`
-                            : `Recorded as a cost on ${destinationText}`
+                        showValue ? `${formatCurrency(posted)} recorded as ${on}` : `Recorded as ${on}`
                     );
                 } else if (isOut && linkedToRecord) {
                     toast.warning(
@@ -322,55 +325,55 @@ export function StockMovementDialog({ mode, item, open, onOpenChange, showValue 
                                         onChange={(e) => setDestination(e.target.value)}
                                     />
                                     <p className="text-xs text-muted-foreground">
-                                        Written down, but not charged to anything — nothing in the fleet
-                                        carries this cost.
+                                        No truck, trailer, trip or driver carries this — its cost is
+                                        recorded as a business expense.
                                     </p>
                                 </div>
                             ) : (
-                                <>
-                                    <div className="space-y-2">
-                                        <Label htmlFor="stock-going-to-record">
-                                            {goingToConfig.label.replace(/^A /, "Which ")}?
-                                        </Label>
-                                        <EntityPicker
-                                            id="stock-going-to-record"
-                                            kind={goingTo}
-                                            value={goingToId}
-                                            onChange={(id) => setGoingToId(id)}
-                                            onSelect={(option) => setGoingToLabel(option?.label ?? "")}
-                                            placeholder={goingToConfig.picker}
-                                        />
-                                    </div>
-
-                                    {/* The cost of the parts lands here. Without a
-                                        category there is nowhere for it to go, so the
-                                        server refuses rather than moving stock and
-                                        losing the money. */}
-                                    <div className="space-y-2">
-                                        <Label htmlFor="stock-category">Record the cost as</Label>
-                                        <EntityPicker
-                                            id="stock-category"
-                                            kind="expenseCategory"
-                                            value={categoryId}
-                                            onChange={(id) => setCategoryId(id)}
-                                            initialSelected={defaultCategory}
-                                            placeholder="Select an expense type"
-                                        />
-                                        <p
-                                            className={cn(
-                                                "text-xs",
-                                                willPostCost ? "text-muted-foreground" : "text-amber-600"
-                                            )}
-                                        >
-                                            {willPostCost
-                                                ? "Its costs go up by what this stock is worth."
-                                                : item.unitCost == null
-                                                  ? "This item has no unit cost, so no cost can be recorded — the stock still leaves."
-                                                  : "Pick an expense type so the cost is charged to the right place."}
-                                        </p>
-                                    </div>
-                                </>
+                                <div className="space-y-2">
+                                    <Label htmlFor="stock-going-to-record">
+                                        {goingToConfig.label.replace(/^A /, "Which ")}?
+                                    </Label>
+                                    <EntityPicker
+                                        id="stock-going-to-record"
+                                        kind={goingTo}
+                                        value={goingToId}
+                                        onChange={(id) => setGoingToId(id)}
+                                        onSelect={(option) => setGoingToLabel(option?.label ?? "")}
+                                        placeholder={goingToConfig.picker}
+                                    />
+                                </div>
                             )}
+
+                            {/* The cost of the parts lands here. Without a
+                                category there is nowhere for it to go, so the
+                                server refuses rather than moving stock and
+                                losing the money. */}
+                            <div className="space-y-2">
+                                <Label htmlFor="stock-category">Record the cost as</Label>
+                                <EntityPicker
+                                    id="stock-category"
+                                    kind="expenseCategory"
+                                    value={categoryId}
+                                    onChange={(id) => setCategoryId(id)}
+                                    initialSelected={defaultCategory}
+                                    placeholder="Select an expense type"
+                                />
+                                <p
+                                    className={cn(
+                                        "text-xs",
+                                        willPostCost ? "text-muted-foreground" : "text-amber-600"
+                                    )}
+                                >
+                                    {willPostCost
+                                        ? isOverhead
+                                            ? "Recorded as a business expense, tied to no truck, trip or driver."
+                                            : "Its costs go up by what this stock is worth."
+                                        : !item.unitCost
+                                          ? "This item has no unit cost, so no cost can be recorded — the stock still leaves."
+                                          : "Pick an expense type so the cost is charged to the right place."}
+                                </p>
+                            </div>
                         </>
                     ) : (
                         <div className="space-y-2">

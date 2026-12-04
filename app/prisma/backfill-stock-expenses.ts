@@ -14,8 +14,10 @@
  *  2. **Movements out** — a plain "take out" recorded only a sentence
  *     ("Truck ABC-1234", "Workshop"). Where that sentence names a truck or
  *     trailer on the fleet, the cost goes there, dated `createdAt`. Where it
- *     names nothing recognisable it is listed and skipped: an overhead the
- *     fleet should not carry is a judgement for the office, not for a script.
+ *     names somewhere that is not the fleet at all ("Employee PPE",
+ *     "Workshop"), the cost is a business expense — what the take-out dialog
+ *     itself records for "Somewhere else" since 4 Dec 2026, so old and new
+ *     withdrawals land in the same place.
  *
  * Run:
  *   bun prisma/backfill-stock-expenses.ts            # dry run, prints the plan
@@ -23,6 +25,10 @@
  *
  * ## What it refuses to guess
  *
+ * - **A sentence that talks about the fleet but names nothing on it** ("the
+ *   white horse", "trailer at the yard") is skipped and named. It probably
+ *   belongs on a truck, and making it an overhead would hide that.
+ * - **No destination at all** is skipped and named, for the same reason.
  * - **An item with no expense category** is skipped and named. The category
  *   decides which line of the accounts the money lands on; picking one for the
  *   client would quietly file tyres under office costs. Set the defaults on
@@ -46,6 +52,13 @@ const APPLY = process.argv.includes("--apply");
 /** Migration 20260918074703 added `StockMovement.unitCost`. */
 const UNIT_COST_SINCE = new Date("2026-09-18T00:00:00Z");
 
+/**
+ * Words that mean a destination was probably a vehicle even though no
+ * registration on the fleet matched it — those wait for a person rather than
+ * becoming an overhead.
+ */
+const FLEET_WORDS = /\b(truck|trucks|trailer|trailers|horse|tanker|lorry|rig)\b/i;
+
 interface Planned {
   kind: "allocation" | "movement";
   id: string;
@@ -58,6 +71,8 @@ interface Planned {
   categoryId: string;
   categoryName: string;
   target: string;
+  /** Neither truck nor trailer: a business expense. */
+  overhead?: boolean;
   truckId?: string | null;
   trailerId?: string | null;
   reason?: string | null;
@@ -85,7 +100,8 @@ async function main() {
     const skipped: Skipped[] = [];
 
     // Trucks and trailers by registration, to read the free-text destinations
-    // against. Lower-cased, since nobody typed them consistently.
+    // against. Lower-cased with spaces and dashes dropped, since nobody typed
+    // them consistently: "ABC 1234", "abc-1234" and "ABC1234" are one truck.
     const [trucks, trailers] = await Promise.all([
       prisma.truck.findMany({
         where: { organizationId: organization.id },
@@ -97,12 +113,17 @@ async function main() {
       }),
     ]);
 
+    const normalise = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
     const findFleet = (text: string | null) => {
       if (!text) return null;
-      const haystack = text.toLowerCase();
-      const truck = trucks.find((t) => haystack.includes(t.registrationNo.toLowerCase()));
+      const haystack = normalise(text);
+      const named = (registrationNo: string) => {
+        const needle = normalise(registrationNo);
+        return needle.length > 0 && haystack.includes(needle);
+      };
+      const truck = trucks.find((t) => named(t.registrationNo));
       if (truck) return { truckId: truck.id, label: `truck ${truck.registrationNo}` };
-      const trailer = trailers.find((t) => haystack.includes(t.registrationNo.toLowerCase()));
+      const trailer = trailers.find((t) => named(t.registrationNo));
       if (trailer) return { trailerId: trailer.id, label: `trailer ${trailer.registrationNo}` };
       return null;
     };
@@ -218,12 +239,14 @@ async function main() {
       const label = `${shortDate(movement.createdAt)} ${item.name} → ${movement.destination || "nowhere named"}`;
 
       const fleet = findFleet(movement.destination);
-      if (!fleet) {
+      if (!fleet && !movement.destination?.trim()) {
+        skipped.push({ what: label, why: "no destination was recorded" });
+        continue;
+      }
+      if (!fleet && FLEET_WORDS.test(movement.destination!)) {
         skipped.push({
           what: label,
-          why: movement.destination
-            ? `"${movement.destination}" is not a truck or trailer on the fleet`
-            : "no destination was recorded",
+          why: `"${movement.destination}" sounds like the fleet but names no truck or trailer on it`,
         });
         continue;
       }
@@ -247,9 +270,10 @@ async function main() {
         pricedToday: movement.unitCost == null && movement.createdAt < UNIT_COST_SINCE,
         categoryId: item.defaultExpenseCategoryId,
         categoryName: item.defaultExpenseCategory?.name ?? "—",
-        target: fleet.label,
-        truckId: fleet.truckId ?? null,
-        trailerId: fleet.trailerId ?? null,
+        target: fleet?.label ?? "business expense",
+        overhead: !fleet,
+        truckId: fleet?.truckId ?? null,
+        trailerId: fleet?.trailerId ?? null,
         reason: movement.reason,
       });
     }
@@ -277,8 +301,12 @@ async function main() {
       }
       const value = planned.reduce((sum, row) => sum + row.unitCost * row.quantity, 0);
       const estimated = planned.filter((row) => row.pricedToday).length;
+      const overheadValue = planned
+        .filter((row) => row.overhead)
+        .reduce((sum, row) => sum + row.unitCost * row.quantity, 0);
       console.log(
-        `  ${money(value)} of stock to charge to the fleet` +
+        `  ${money(value)} of stock to charge` +
+          (overheadValue ? `, ${money(overheadValue)} of it as business expenses` : "") +
           (estimated ? `, ${estimated} row(s) priced at today's cost (~) — check those` : ""),
       );
       totalRows += planned.length;
@@ -339,7 +367,7 @@ async function main() {
   }
 
   console.log(
-    `\n${totalRows} cost(s), ${money(totalValue)} ${APPLY ? "charged to the fleet" : "to charge"}.`,
+    `\n${totalRows} cost(s), ${money(totalValue)} ${APPLY ? "charged" : "to charge"}.`,
   );
   if (!APPLY && totalRows > 0) {
     console.log("Dry run — nothing was written. Re-run with --apply once the rows above look right.");
